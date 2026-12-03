@@ -5,6 +5,40 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - schema.sql: sp_FileClaim rolls itself back on failure
+
+- **schema.sql change:** `sp_FileClaim` now has the same
+  `DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END` as
+  the other two procedures. All three now undo their own work on any error and
+  re-raise the original error unchanged, however they are called (API, mysql
+  client, Workbench, a teammate's script).
+- Why: sp_FileClaim inserts the Claim, then its ClaimDocument, inside one
+  transaction. Before this, if the second INSERT failed, the procedure exited
+  with its transaction still open, holding the new Claim row uncommitted.
+  Only the API wrapper's ROLLBACK cleaned that up; any other caller could
+  later COMMIT a Claim without its document.
+- Procedure parameters and behaviour on success unchanged. No table/column
+  change, so no model re-sync. **Teammates must rebuild:** re-run `schema.sql`
+  then `seed.sql`.
+- Further divergence from the submitted GPR3 (which had no stored procedures).
+- `claims/procedures.py`: docstring updated. The wrapper's ROLLBACK is now a
+  defensive no-op for all three procedures and is kept.
+- Verified with direct CALLs on one connection, no API wrapper, checking
+  `information_schema.INNODB_TRX` for the connection after each failure:
+  - Duplicate ClaimID 8001 (1062): 0 open transactions; the existing claim is untouched.
+  - Unknown provider (1452): 0 open transactions; no Claim row.
+  - **Partial failure:** the Claim INSERT succeeded, then the ClaimDocument INSERT
+    failed (forced with a temporary local-only trigger, dropped immediately
+    after and gone after the rebuild). 0 open transactions; neither the Claim
+    nor the ClaimDocument row remained.
+  - A valid filing still commits both rows.
+  - Endpoint suite re-run: all 12 checks pass.
+  - Database then rebuilt from schema.sql + seed.sql; seeded state and the
+    4 real triggers confirmed.
+- Revert: remove the handler block from `sp_FileClaim` and rebuild.
+
+---
+
 ## 2026-12-02 - schema.sql: precondition checks in sp_ApproveClaim / sp_RejectClaim
 
 ### schema.sql change (database rebuilt)

@@ -244,6 +244,9 @@ GROUP BY    adj.EmployeeID, eu.FullName;
 DELIMITER $$
 
 -- File a new claim (Pending, no payout yet) plus its first document.
+-- Any error (duplicate ClaimID, bad FK, CHECK, or a failure on the
+-- ClaimDocument INSERT after the Claim INSERT succeeded) rolls back the whole
+-- transaction and is re-raised to the caller unchanged.
 CREATE PROCEDURE sp_FileClaim (
     IN p_ClaimID        INT,
     IN p_ServiceDate    DATE,
@@ -256,6 +259,12 @@ CREATE PROCEDURE sp_FileClaim (
     IN p_Receipt        VARCHAR(255)
 )
 BEGIN
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
     START TRANSACTION;
     INSERT INTO Claim (ClaimID, SubmissionDate, ServiceDate, ClaimStatus,
                        SubmittedTotal, ClaimantName, PaymentID, ProviderID,

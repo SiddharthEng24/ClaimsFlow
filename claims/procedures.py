@@ -64,11 +64,10 @@ def run_write(sql, params):
 
     The procedures open their own START TRANSACTION, which in MySQL implicitly
     commits any outer transaction, so Django's transaction.atomic() cannot
-    protect them. sp_ApproveClaim and sp_RejectClaim roll themselves back on
-    error (EXIT HANDLER ... ROLLBACK; RESIGNAL). sp_FileClaim does not: if its
-    ClaimDocument INSERT failed after the Claim INSERT, its transaction would
-    be left open. The explicit ROLLBACK here discards that partial work and
-    is harmless when there is nothing to roll back.
+    protect them. All three roll themselves back on error (EXIT HANDLER ...
+    ROLLBACK; RESIGNAL in schema.sql). The explicit ROLLBACK here is a
+    defensive no-op for them, kept for any future statement that does not
+    clean up after itself.
     """
     try:
         with connection.cursor() as cursor:
