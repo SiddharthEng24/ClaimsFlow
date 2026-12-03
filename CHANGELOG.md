@@ -5,6 +5,36 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - seed.sql: claim 8003 is now a genuine Pending claim
+
+- **Changed in `seed.sql`:** payout 7003 is no longer created, and claim 8003
+  is inserted with `PaymentID NULL` (still `Pending`). Claims 8001 and 8002
+  are unchanged: Approved, with payouts 7001 and 7002.
+- Why: GPR3 linked Pending claim 8003 to payout 7003. That is the same
+  contradiction that led us to make `Claim.PaymentID` nullable. It made
+  `vw_MemberReimbursementTotals` credit Tiffany Okura with 90.00 reimbursed for
+  an unapproved claim, and it left no Pending, unpaid claim for
+  `sp_ApproveClaim` to approve in the demo. This supersedes the
+  "PaymentIDs kept exactly as submitted" note in the entry below.
+- Deviation from GPR3: this sample data no longer matches the submitted GPR3
+  document for payout 7003 and claim 8003; update the GPR3 doc if it is
+  resubmitted.
+- Verified after re-running seed.sql: Payout has 2 rows (7001, 7002); 8003 has
+  `PaymentID NULL`; `vw_ClaimsByStatus` shows Approved (2, 450.00) and Pending
+  (1, 90.00); `vw_MemberReimbursementTotals` shows Tiffany Okura with 1 claim
+  and 0.00 reimbursed (Siddharth 240.00, Brian 105.00 unchanged);
+  `vw_ClaimSummary` still lists all 3 claims.
+- Demo check: `CALL sp_ApproveClaim(8003, 7003, 81.00, 90.00, 2003)` approved
+  the claim, created payout 7003 and raised Tiffany's total to 81.00. The
+  database was then re-seeded back to Pending. Note: the procedure COMMITs
+  itself, so re-run seed.sql to reset after each demo. After approval,
+  `vw_ClaimsByStatus` has no Pending row at all, because the view only lists
+  statuses that have claims.
+- Revert: restore the `(7003, 90.00, 100.00, '2026-04-01', 2003)` payout row
+  and set 8003's PaymentID back to 7003.
+
+---
+
 ## 2026-12-02 - seed.sql: GPR3 sample data loaded
 
 - **Added `seed.sql`** (project root) with the GPR3 sample data, so the read

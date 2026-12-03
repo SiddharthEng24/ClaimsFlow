@@ -5,8 +5,10 @@
 -- Source: the sample INSERTs submitted in GPR3-Group12, adapted to the
 -- current schema.sql:
 --   * Claim column spelled ClaimantName (GPR3 had ClaimnantName).
---   * Claim.PaymentID values kept exactly as in GPR3, including claim 8003,
---     which is 'Pending' but already linked to payout 7003.
+--   * Claim 8003 is 'Pending' with PaymentID NULL, and payout 7003 is not
+--     created. (GPR3 linked this Pending claim to payout 7003, which
+--     credited an unapproved claim as reimbursed.) Claims 8001 and 8002 keep
+--     their GPR3 payouts 7001 and 7002.
 --   * GPR3's section 4 example UPDATE/DELETE statements are NOT included;
 --     they are demonstrations, not seed data.
 --
@@ -124,19 +126,20 @@ INSERT INTO ProvidesService (PolicyID, ProviderID) VALUES
 -- ---------------------------------------------------------------------
 INSERT INTO Payout (PaymentID, ReimbursedAmount, PercentageReimbursed, PaymentDate, AccountID) VALUES
 (7001, 240.00,  80.00, '2026-03-10', 2001),
-(7002, 105.00,  70.00, '2026-03-15', 2002),
-(7003,  90.00, 100.00, '2026-04-01', 2003);
+(7002, 105.00,  70.00, '2026-03-15', 2002);
+-- No payout for claim 8003: it is Pending (see section 6).
 
 -- ---------------------------------------------------------------------
 -- 6. Claim, then ClaimDocument
 --    Approved claims (8001, 8002) have payouts, satisfying
---    trg_claim_approved_needs_payout_ins. 8003 keeps its GPR3 PaymentID.
+--    trg_claim_approved_needs_payout_ins. 8003 is a genuine Pending claim
+--    with PaymentID NULL, ready for sp_ApproveClaim in the demo.
 -- ---------------------------------------------------------------------
 INSERT INTO Claim (ClaimID, SubmissionDate, ServiceDate, ClaimStatus, SubmittedTotal,
                    ClaimantName, PaymentID, ProviderID, PolicyID, EmployeeID, CertificateID) VALUES
 (8001, '2026-03-05', '2026-03-01', 'Approved', 300.00, 'Siddharth Engineer', 7001, 6001, 3001, 5001, 1001),
 (8002, '2026-03-12', '2026-03-10', 'Approved', 150.00, 'Brian Chhan',        7002, 6002, 3002, 5002, 1002),
-(8003, '2026-03-28', '2026-03-25', 'Pending',   90.00, 'Tiffany Okura',      7003, 6003, 3003, 5001, 1003);
+(8003, '2026-03-28', '2026-03-25', 'Pending',   90.00, 'Tiffany Okura',      NULL, 6003, 3003, 5001, 1003);
 
 -- ClaimDocument: 1:1 with Claim
 INSERT INTO ClaimDocument (ClaimID, HealthCard, TestResults, Receipt, DiagnosisReport, Prescription) VALUES
