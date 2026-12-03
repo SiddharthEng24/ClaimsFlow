@@ -5,6 +5,39 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - seed.sql: GPR3 sample data loaded
+
+- **Added `seed.sql`** (project root) with the GPR3 sample data, so the read
+  API has rows to return. Run after schema.sql: `mysql -u root -p < seed.sql`.
+- Source: the sample INSERTs in GPR3-Group12. Checked identical across
+  `groupReport3.sql` and both GPR3 PDF copies.
+- Adapted to the current schema:
+  - `ClaimnantName` -> `ClaimantName`.
+  - `Claim.PaymentID` values kept exactly as submitted. **Claim 8003 is still
+    `Pending` but linked to payout 7003**, as in GPR3. No trigger rejects it
+    (only Approved-without-payout is blocked). Side effect:
+    `vw_MemberReimbursementTotals` counts 90.00 as reimbursed to Tiffany Okura
+    for a claim that is not yet approved. To get a clean Pending sample claim,
+    set 8003's `PaymentID` to `NULL` and drop payout 7003.
+  - GPR3's section 4 example UPDATE/DELETE statements left out: they are
+    demonstrations (they approve 8003 and delete rows), not seed data.
+- Inserted in dependency order: EndUser, then a **disjoint** ISA split
+  (PolicyHolders = EndUsers 1-3, Adjusters = 4-5, no overlap, so the two
+  ISA triggers accept every row), then the remaining tables, Payout before Claim,
+  ClaimDocument last.
+- Re-runnable: it deletes all rows (children first) and reloads inside one
+  transaction. **Running it wipes any other data you have added.**
+- Verified: all 13 tables have rows (EndUser 5, PolicyHolder 3, Adjuster 2,
+  Beneficiary 4, BankAccount 3, PremiumPayment 4, InsurancePolicy 3,
+  Benefits 4, ServiceProvider 3, ProvidesService 4, Payout 3, Claim 3,
+  ClaimDocument 3); all four views return data (vw_ClaimSummary 3,
+  vw_MemberReimbursementTotals 3, vw_ClaimsByStatus 2, vw_AdjusterWorkload 2);
+  0 EndUsers in both roles; a second run produced identical counts.
+- schema.sql not changed.
+- Revert: delete `seed.sql`; to empty the database, re-run schema.sql.
+
+---
+
 ## 2026-12-02 - Django connected to MySQL; unmanaged models generated
 
 ### Django downgraded 6.1.4 -> 5.2.20 LTS
