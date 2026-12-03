@@ -13,11 +13,13 @@ Access (all endpoints require login; roles come from claims/permissions.py):
     endusers, policyholders, adjusters,
     payouts, claim-documents            adjuster only
     next-ids                            member or adjuster
+    me                                  any logged-in user (own identity only)
+    bank-accounts                       adjuster only (?policyholder= / ?claim=)
 """
 from django.db import connection
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -73,6 +75,61 @@ class ClaimDocumentViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = models.Claimdocument.objects.order_by('claimid')
     serializer_class = serializers.ClaimDocumentSerializer
     permission_classes = [IsAdjuster]
+
+
+class BankAccountViewSet(viewsets.ReadOnlyModelViewSet):
+    """Bank accounts, for filling `bank_account` when approving a claim.
+
+    GET /api/bank-accounts/                    all accounts
+    GET /api/bank-accounts/?policyholder=1003  accounts of that policyholder
+    GET /api/bank-accounts/?claim=8003         accounts of that claim's policyholder
+    Returns a list: the schema allows a policyholder more than one account.
+    """
+    serializer_class = serializers.BankAccountSerializer
+    permission_classes = [IsAdjuster]
+
+    def get_queryset(self):
+        qs = models.Bankaccount.objects.order_by('accountid')
+        params = self.request.query_params
+        if 'policyholder' in params:
+            qs = qs.filter(certificateid_id=_int_param(params, 'policyholder'))
+        if 'claim' in params:
+            claim_id = _int_param(params, 'claim')
+            qs = qs.filter(certificateid__claim__claimid=claim_id)
+        return qs
+
+
+def _int_param(params, name):
+    try:
+        return int(params[name])
+    except ValueError:
+        raise ValidationError({name: ['A valid integer is required.']})
+
+
+# --- Who am I ----------------------------------------------------------------
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def me(request):
+    """GET /api/me/ -> the caller's own identity and role.
+
+    role is "member", "adjuster", or null (a login not linked to an EndUser,
+    e.g. an admin account). certificateid is set only for members,
+    employeeid only for adjusters.
+    """
+    user = request.user
+    role = get_role(request)
+    profile = models.UserProfile.objects.filter(user=user).first()
+    enduser = (models.Enduser.objects.filter(pk=profile.enduser_id).first()
+               if profile else None)
+    return Response({
+        'username': user.username,
+        'role': role.name,
+        'enduserid': enduser.enduserid if enduser else None,
+        'certificateid': role.certificate_id,
+        'employeeid': role.employee_id,
+        'fullname': enduser.fullname if enduser else user.get_full_name() or None,
+        'email': enduser.email if enduser else user.email or None,
+    })
 
 
 # --- Next available IDs ------------------------------------------------------

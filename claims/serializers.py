@@ -78,6 +78,14 @@ class ServiceProviderSerializer(serializers.ModelSerializer):
         fields = ['providerid', 'name', 'complyagreement']
 
 
+class BankAccountSerializer(serializers.ModelSerializer):
+    policyholder = fk('certificateid_id')
+
+    class Meta:
+        model = models.Bankaccount
+        fields = ['accountid', 'institutionnumber', 'transfernumber', 'policyholder']
+
+
 class PayoutSerializer(serializers.ModelSerializer):
     bank_account = fk('accountid_id')
 

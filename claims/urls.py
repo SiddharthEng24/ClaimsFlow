@@ -14,10 +14,13 @@ router.register('providers', views.ServiceProviderViewSet, basename='serviceprov
 router.register('payouts', views.PayoutViewSet, basename='payout')
 router.register('claims', views.ClaimViewSet, basename='claim')   # queryset is per-user
 router.register('claim-documents', views.ClaimDocumentViewSet, basename='claimdocument')
+router.register('bank-accounts', views.BankAccountViewSet, basename='bankaccount')
 
 urlpatterns = [
     # POST {"username": ..., "password": ...} -> {"token": ...}
     path('auth/token/', obtain_auth_token, name='api-token'),
     # GET -> {"claim_id": ..., "payment_id": ...} (next MAX+1; see views.next_ids)
     path('next-ids/', views.next_ids, name='next-ids'),
+    # GET -> the logged-in user's role and IDs (see views.me)
+    path('me/', views.me, name='me'),
 ] + router.urls

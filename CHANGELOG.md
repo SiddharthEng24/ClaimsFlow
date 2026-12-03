@@ -5,6 +5,43 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - /api/me/ and bank-account lookup (README gaps closed)
+
+- **`GET /api/me/`** (any logged-in user) returns the caller's own identity:
+  `username`, `role` (`member` / `adjuster` / `null`), `enduserid`,
+  `certificateid` (members only, otherwise null), `employeeid` (adjusters
+  only, otherwise null), `fullname`, `email`. It reads only the caller's own
+  UserProfile and EndUser; there is no parameter to ask about anyone else.
+  A login not linked to an EndUser (e.g. a future admin account) gets 200 with
+  `role: null` instead of an error, so the frontend can always call it after
+  login. Why: members cannot read `/api/policyholders/`, so the frontend had
+  no way to learn the user's role or CertificateID.
+- **`GET /api/bank-accounts/`** (adjuster only; read-only) returns
+  `accountid`, `institutionnumber`, `transfernumber`, `policyholder`.
+  - Filter `?policyholder=<CertificateID>` or `?claim=<ClaimID>` (the claim's
+    policyholder's accounts).
+  - Always a list, because the schema allows a policyholder several accounts.
+  - Unknown IDs give `[]`; a non-integer filter returns 400.
+  - Why: `approve` needs `bank_account`, and no endpoint exposed bank accounts.
+- README: new "Who am I" section; endpoint table, Bank account resource, and
+  a step-by-step approve form flow (next-ids -> bank-accounts?claim= ->
+  approve). Both items removed from "Known gaps".
+- Read-only ORM queries on unmanaged models; schema.sql unchanged.
+- Verified (dev server), 16/16:
+  - me: 401 without a token; member and adjuster payloads exactly as above;
+    a temporary unlinked login gets `role: null` with all IDs null; POST
+    returns 405.
+  - bank-accounts: 401 without a token; 403 for a member and for the
+    unlinked login; the adjuster gets all 3 rows; `?policyholder=1003` and
+    `?claim=8003` give [2003]; `?claim=8001` gives [2001]; `?claim=9999`
+    gives []; `?policyholder=abc` returns 400; `/2002/` returns 200.
+  - End-to-end: approved 8003 using the payment_id from next-ids and the
+    bank_account from `?claim=8003` (200).
+  - Regression: the auth suite (28) and the next-ids/CORS suite pass.
+  - Temporary login deleted; database re-seeded.
+
+---
+
 ## 2026-12-02 - Next-ID helper, CORS, frontend handoff README
 
 - **`GET /api/next-ids/`** returns `{"claim_id", "payment_id"}`, computed as

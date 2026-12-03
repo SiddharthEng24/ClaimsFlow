@@ -9,6 +9,7 @@ procedures, triggers, views. The React frontend talks to this API.
 - [Running the backend locally](#running-the-backend-locally)
 - [Dev logins](#dev-logins)
 - [Authentication (token flow)](#authentication-token-flow)
+- [Who am I: `/api/me/`](#who-am-i-apime)
 - [Endpoints](#endpoints)
 - [JSON conventions](#json-conventions)
 - [Resources (response fields)](#resources-response-fields)
@@ -89,6 +90,7 @@ passwords are public in this repo.
 
 Roles aren't stored on the login. They come from the database: a user linked
 to a PolicyHolder is a **member**, and one linked to an Adjuster is an **adjuster**.
+After login, call [`/api/me/`](#who-am-i-apime) to find out which one.
 
 ---
 
@@ -140,6 +142,34 @@ const claims = await fetch("http://127.0.0.1:8000/api/claims/", {
 
 ---
 
+## Who am I: `/api/me/`
+
+Call this right after login to decide which UI to show and to get the
+user's own IDs.
+
+```http
+GET /api/me/
+Authorization: Token <any token>
+```
+
+```json
+200 {"username": "siddharth", "role": "member", "enduserid": 1, "certificateid": 1001,
+     "employeeid": null, "fullname": "Siddharth Engineer", "email": "siddharth@example.com"}
+
+200 {"username": "amrita", "role": "adjuster", "enduserid": 4, "certificateid": null,
+     "employeeid": 5001, "fullname": "Amrita Singh", "email": "amrita@example.com"}
+```
+
+- `role` is `"member"`, `"adjuster"`, or `null` for a login that isn't linked
+  to anyone in the insurance database (e.g. an admin account). Show a
+  "no access" screen for `null`.
+- `certificateid` is only set for members, and `employeeid` only for adjusters.
+- A member's own policies are those in `/api/policies/` where
+  `policyholder == certificateid`.
+- It only ever returns the caller's own information.
+
+---
+
 ## Endpoints
 
 All paths start with `http://127.0.0.1:8000`. "Read" means GET list
@@ -148,6 +178,7 @@ All paths start with `http://127.0.0.1:8000`. "Read" means GET list
 | Method | Path | member | adjuster | Notes |
 |---|---|---|---|---|
 | POST | `/api/auth/token/` | ✅ | ✅ | No token needed. See [above](#authentication-token-flow). |
+| GET | `/api/me/` | ✅ | ✅ | The caller's role and IDs. See [Who am I](#who-am-i-apime). |
 | GET | `/api/next-ids/` | ✅ | ✅ | Next free `claim_id` / `payment_id`. See [Next-ID helper](#next-id-helper). |
 | GET | `/api/claims/`, `/api/claims/{id}/` | ✅ **own claims only** | ✅ all | A member asking for someone else's claim gets 404. |
 | POST | `/api/claims/file/` | ✅ | ❌ 403 | Files a claim as the logged-in member. |
@@ -157,6 +188,7 @@ All paths start with `http://127.0.0.1:8000`. "Read" means GET list
 | GET | `/api/benefits/`, `/api/benefits/{id}/` | ✅ | ✅ | |
 | GET | `/api/providers/`, `/api/providers/{id}/` | ✅ | ✅ | |
 | GET | `/api/payouts/`, `/api/payouts/{id}/` | ❌ 403 | ✅ | |
+| GET | `/api/bank-accounts/`, `/api/bank-accounts/{id}/` | ❌ 403 | ✅ | Filters: `?claim=8003` or `?policyholder=1003`. For the approve form. |
 | GET | `/api/claim-documents/`, `/api/claim-documents/{claim_id}/` | ❌ 403 | ✅ | |
 | GET | `/api/endusers/`, `/api/endusers/{id}/` | ❌ 403 | ✅ | |
 | GET | `/api/policyholders/`, `/api/policyholders/{id}/` | ❌ 403 | ✅ | |
@@ -215,6 +247,17 @@ All paths start with `http://127.0.0.1:8000`. "Read" means GET list
 {"paymentid": 7001, "reimbursedamount": "240.00", "percentagereimbursed": "80.00",
  "paymentdate": "2026-03-10", "bank_account": 2001}
 ```
+
+**Bank account** (`/api/bank-accounts/`, adjusters only)
+```json
+{"accountid": 2003, "institutionnumber": "001", "transfernumber": "34567", "policyholder": 1003}
+```
+- `?claim=8003`: the accounts of that claim's policyholder. This is what the
+  approve form needs.
+- `?policyholder=1003`: that policyholder's accounts.
+- Both return a **list**. A policyholder can have more than one account, so
+  let the adjuster pick if there are several. An unknown claim or policyholder
+  gives `[]`. A non-numeric filter returns 400.
 
 **Claim document** (`/api/claim-documents/`, one per claim, looked up by claim ID)
 ```json
@@ -289,7 +332,15 @@ Authorization: Token <adjuster token>
 All four fields are required.
 - `payment_id` comes from `/api/next-ids/`.
 - `percentage_reimbursed` must be between 0 and 100.
-- `bank_account` is the claimant's bank account ID (see [Known gaps](#known-gaps)).
+- `bank_account` is the claimant's bank account ID, from
+  `GET /api/bank-accounts/?claim=8003`.
+
+Approve form, step by step:
+1. `GET /api/next-ids/` gives `payment_id`.
+2. `GET /api/bank-accounts/?claim={id}` gives `accountid` (use it as
+   `bank_account`; let the adjuster choose if there's more than one).
+3. The adjuster enters the amount and percentage.
+4. `POST /api/claims/{id}/approve/`.
 
 The response is **200** with `"claimstatus": "Approved"` and `"payout": 7003`.
 Only **Pending** claims can be approved.
@@ -375,13 +426,6 @@ Validation errors on request bodies list each bad field:
 
 These aren't built yet. Ask Siddharth if you need them sooner.
 
-- **No "who am I" endpoint.** After login the frontend can't directly ask for
-  the user's role or CertificateID (members can't read `/api/policyholders/`).
-  For now use the [dev logins table](#dev-logins): `siddharth` = member 1001,
-  `amrita` = adjuster. A `GET /api/me/` is the planned fix.
-- **No bank-account endpoint.** Approving needs `bank_account`, but the API
-  doesn't expose bank accounts. In the seed data, policyholder 1001 → 2001,
-  1002 → 2002, 1003 → 2003.
 - **No document upload yet.** Filing stores a `receipt` reference string only.
 - **No pagination or filtering** on lists.
 
