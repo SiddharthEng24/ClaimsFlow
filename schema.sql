@@ -244,9 +244,14 @@ GROUP BY    adj.EmployeeID, eu.FullName;
 DELIMITER $$
 
 -- File a new claim (Pending, no payout yet) plus its first document.
--- Any error (duplicate ClaimID, bad FK, CHECK, or a failure on the
--- ClaimDocument INSERT after the Claim INSERT succeeded) rolls back the whole
--- transaction and is re-raised to the caller unchanged.
+-- Preconditions, checked before anything is inserted:
+--   * policy must exist                         -> SIGNAL 45000, MYSQL_ERRNO 45005
+--   * policy must belong to the filing holder    -> SIGNAL 45000, MYSQL_ERRNO 45003
+--   * provider must serve that policy
+--     (row in ProvidesService)                   -> SIGNAL 45000, MYSQL_ERRNO 45004
+-- Any error (these SIGNALs, duplicate ClaimID, bad FK, CHECK, or a failure on
+-- the ClaimDocument INSERT after the Claim INSERT succeeded) rolls back the
+-- whole transaction and is re-raised to the caller unchanged.
 CREATE PROCEDURE sp_FileClaim (
     IN p_ClaimID        INT,
     IN p_ServiceDate    DATE,
@@ -259,6 +264,9 @@ CREATE PROCEDURE sp_FileClaim (
     IN p_Receipt        VARCHAR(255)
 )
 BEGIN
+    DECLARE v_found INT DEFAULT 0;
+    DECLARE v_owner INT;
+    DECLARE v_msg   VARCHAR(255);
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
@@ -266,6 +274,30 @@ BEGIN
     END;
 
     START TRANSACTION;
+
+    SELECT 1, CertificateID INTO v_found, v_owner
+    FROM   InsurancePolicy
+    WHERE  PolicyID = p_PolicyID;
+
+    IF v_found = 0 THEN
+        SET v_msg = CONCAT('Policy ', p_PolicyID, ' does not exist.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg, MYSQL_ERRNO = 45005;
+    END IF;
+
+    -- Deliberately does not reveal who the real owner is.
+    IF NOT (v_owner <=> p_CertificateID) THEN
+        SET v_msg = CONCAT('Policy ', p_PolicyID, ' does not belong to policyholder ',
+                           p_CertificateID, '.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg, MYSQL_ERRNO = 45003;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM ProvidesService
+                   WHERE PolicyID = p_PolicyID AND ProviderID = p_ProviderID) THEN
+        SET v_msg = CONCAT('Provider ', p_ProviderID, ' does not serve policy ',
+                           p_PolicyID, '.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg, MYSQL_ERRNO = 45004;
+    END IF;
+
     INSERT INTO Claim (ClaimID, SubmissionDate, ServiceDate, ClaimStatus,
                        SubmittedTotal, ClaimantName, PaymentID, ProviderID,
                        PolicyID, EmployeeID, CertificateID)

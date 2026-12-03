@@ -28,6 +28,10 @@ MYSQL_ERRORS = {
     # procedure checks the claim under a row lock, so it is the source of truth.
     45001: (404, 'claim_not_found'),
     45002: (409, 'claim_not_pending'),
+    # Precondition SIGNALs raised inside sp_FileClaim.
+    45003: (403, 'policy_not_owned'),
+    45004: (400, 'provider_not_serving_policy'),
+    45005: (400, 'invalid_reference'),        # policy does not exist
     # SIGNAL SQLSTATE '45000' without a custom errno: the business-rule triggers.
     1644: (422, 'business_rule_violation'),
     1062: (409, 'duplicate_key'),             # primary key / UNIQUE already exists

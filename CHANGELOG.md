@@ -5,6 +5,59 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - schema.sql: sp_FileClaim checks policy ownership and provider
+
+### schema.sql change (database rebuilt)
+- **`sp_FileClaim` now validates before inserting anything**, inside its
+  transaction (its existing exit handler rolls back and re-signals):
+  1. Policy must exist: `SIGNAL 45000`, `MYSQL_ERRNO 45005`,
+     "Policy N does not exist."
+  2. Policy must belong to the filing policyholder
+     (`InsurancePolicy.CertificateID = p_CertificateID`): `MYSQL_ERRNO 45003`,
+     "Policy N does not belong to policyholder M." The message does not
+     reveal the real owner.
+  3. Provider must serve that policy (a `ProvidesService` row for
+     `p_PolicyID` + `p_ProviderID`): `MYSQL_ERRNO 45004`,
+     "Provider P does not serve policy N."
+  Ownership is checked before the provider, so probing someone else's policy
+  always gives the ownership error and reveals nothing about its providers.
+- Why: closes the gap found in the auth stage. A member could file a claim
+  against another policyholder's policy (verified then: 201), because the
+  procedure only had FK checks. It also enforces that the provider is one the
+  policy covers, which until now ProvidesService described but nothing enforced.
+- 45005 was not in the original request. Without it, a nonexistent policy
+  would have been reported as an ownership failure (403).
+- Seed data is unaffected: all three seeded claims already satisfy both rules
+  (and seed.sql inserts claims directly, not via the procedure).
+- **Diverges further from the submitted GPR3** (no stored procedures there;
+  this adds business rules GPR3 did not state). Update the GPR3 doc if
+  resubmitted.
+- **Teammates must rebuild:** `schema.sql` -> `manage.py migrate` -> `seed.sql`
+  -> `manage.py create_test_users`. No model change.
+
+### API change (`claims/procedures.py`)
+- New mappings:
+  - 45003: **403** `policy_not_owned`
+  - 45004: **400** `provider_not_serving_policy`
+  - 45005: **400** `invalid_reference`
+
+### Verified (after the full rebuild)
+- As member `siddharth` (PolicyHolder 1001, owns policy 3001):
+  - Brian's policy 3002 + provider 6002 (which serves it): **403**, 45003.
+  - Own policy 3001 + provider 6003 (does not serve it): **400**, 45004.
+  - Tiffany's policy 3003 + provider 6001 (neither owned nor served): **403**
+    (ownership checked first).
+  - Policy 9999: 400, 45005.
+  - None of the failures created a claim row.
+  - A valid filing (3001 + 6001) returns 201.
+- A direct `CALL sp_FileClaim(...)` with Brian's policy, bypassing the API, is
+  also refused (45003), with no open transaction and no row left behind.
+- Regression: the 28-check auth suite still passes. Database re-seeded afterwards.
+- Revert: remove the three checks (and the variable declarations) from
+  `sp_FileClaim`, rebuild, and drop the 45003-45005 mappings.
+
+---
+
 ## 2026-12-02 - Authentication and role-based permissions
 
 ### New Django-managed tables (outside the insurance schema)
@@ -83,7 +136,7 @@ Format: date, what changed, why, and how to revert if you disagree.
     re-approving 8003 still returns the procedure's 409.
 - Database re-seeded afterwards.
 
-### Known gap (not fixed)
+### Known gap (fixed in the next entry: sp_FileClaim ownership/provider checks)
 - **A member can file a claim against another policyholder's policy.**
   Verified: `siddharth` filed against policy 3002 (Brian's) and got 201.
   `sp_FileClaim` does not check that `PolicyID` belongs to `CertificateID`
