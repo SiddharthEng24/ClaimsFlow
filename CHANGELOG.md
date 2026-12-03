@@ -5,6 +5,51 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - Next-ID helper, CORS, frontend handoff README
+
+- **`GET /api/next-ids/`** returns `{"claim_id", "payment_id"}`, computed as
+  `COALESCE(MAX(id), 8000/7000) + 1` from Claim and Payout via raw SQL.
+  Members and adjusters can call it. It lets the frontend fill in the
+  caller-supplied primary keys (the schema has no AUTO_INCREMENT).
+  **Not concurrency-safe:** two clients can read the same value, and the second
+  insert gets 409 `duplicate_key`, which the frontend should retry on.
+  Production would use AUTO_INCREMENT or a sequence. This is documented in the
+  code and README.
+- **CORS** enabled with django-cors-headers (already in requirements.txt):
+  `CorsMiddleware` added before `CommonMiddleware`, with
+  `CORS_ALLOWED_ORIGINS = http://localhost:3000, http://localhost:5173`. The
+  token `Authorization` header is allowed by the package defaults.
+  `127.0.0.1:<port>` origins are not allowed; the README tells the frontend to
+  use `localhost`.
+- **`SECRET_KEY`** is now read from `DJANGO_SECRET_KEY` if set. The committed
+  fallback is the original development key, marked dev-only, because this
+  push makes it public.
+- **README.md** rewritten as the frontend handoff:
+  - local setup and the rebuild sequence (`schema.sql` -> `migrate` ->
+    `seed.sql` -> `create_test_users`), including PowerShell notes
+  - dev logins and the token flow, with a fetch example and CORS notes
+  - the full endpoint table with the role each requires
+  - JSON conventions and example payloads for every resource
+  - workflow request bodies, the next-ID endpoint, and every error code
+  - known gaps
+- Known gaps recorded in the README (not built):
+  - No `GET /api/me/`, so the frontend can't look up the logged-in user's role
+    or CertificateID.
+  - No bank-account endpoint, though approve needs `bank_account`.
+  - No document upload; no pagination.
+- Verified on the dev server:
+  - next-ids: 401 without a token; member and adjuster both get
+    `{"claim_id": 8004, "payment_id": 7003}`.
+  - Fetched ID used to file 8004, then claim_id advanced to 8005.
+  - Fetched payment_id 7003 used to approve 8004, then payment_id advanced to 7004.
+  - Re-using 8004 returns 409 `duplicate_key`.
+  - CORS preflight from localhost:5173 and localhost:3000: 200 with matching
+    `Access-Control-Allow-Origin` and `authorization` allowed. A real GET from
+    5173 carries the header; `http://evil.example` gets no header.
+  - Regression: the 28-check auth suite passes. Database re-seeded afterwards.
+
+---
+
 ## 2026-12-02 - schema.sql: sp_FileClaim checks policy ownership and provider
 
 ### schema.sql change (database rebuilt)

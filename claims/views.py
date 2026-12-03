@@ -12,9 +12,11 @@ Access (all endpoints require login; roles come from claims/permissions.py):
     claims  approve / reject            adjuster only
     endusers, policyholders, adjusters,
     payouts, claim-documents            adjuster only
+    next-ids                            member or adjuster
 """
+from django.db import connection
 from rest_framework import status, viewsets
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -71,6 +73,30 @@ class ClaimDocumentViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = models.Claimdocument.objects.order_by('claimid')
     serializer_class = serializers.ClaimDocumentSerializer
     permission_classes = [IsAdjuster]
+
+
+# --- Next available IDs ------------------------------------------------------
+# The schema uses explicit INT keys (no AUTO_INCREMENT), so the caller supplies
+# claim_id / payment_id. This helper lets the frontend fill them in.
+#
+# NOT concurrency-safe: two clients can read the same MAX+1 at the same time,
+# and the second CALL then fails with a duplicate key (409 duplicate_key);
+# the frontend should fetch a fresh ID and retry. Production would use
+# AUTO_INCREMENT or a sequence table and let the database assign the key.
+SQL_NEXT_IDS = """
+    SELECT (SELECT COALESCE(MAX(ClaimID),   8000) + 1 FROM Claim)  AS next_claim_id,
+           (SELECT COALESCE(MAX(PaymentID), 7000) + 1 FROM Payout) AS next_payment_id
+"""
+
+
+@api_view(['GET'])
+@permission_classes([IsMemberOrAdjuster])
+def next_ids(request):
+    """GET /api/next-ids/ -> {"claim_id": 8004, "payment_id": 7003}"""
+    with connection.cursor() as cursor:
+        cursor.execute(SQL_NEXT_IDS)
+        claim_id, payment_id = cursor.fetchone()
+    return Response({'claim_id': claim_id, 'payment_id': payment_id})
 
 
 # --- Claims -----------------------------------------------------------------

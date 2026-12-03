@@ -18,4 +18,6 @@ router.register('claim-documents', views.ClaimDocumentViewSet, basename='claimdo
 urlpatterns = [
     # POST {"username": ..., "password": ...} -> {"token": ...}
     path('auth/token/', obtain_auth_token, name='api-token'),
+    # GET -> {"claim_id": ..., "payment_id": ...} (next MAX+1; see views.next_ids)
+    path('next-ids/', views.next_ids, name='next-ids'),
 ] + router.urls

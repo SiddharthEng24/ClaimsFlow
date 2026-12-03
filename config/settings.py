@@ -26,7 +26,12 @@ load_dotenv(BASE_DIR / '.env')
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-4)71!n@i4gt^6rqo4f&_uz0&f4=n_#^385a&$bt#*!tkg2bt29'
+# The fallback below is a DEVELOPMENT-ONLY key and is public (it is in git).
+# Anywhere real, set DJANGO_SECRET_KEY in .env instead.
+SECRET_KEY = os.environ.get(
+    'DJANGO_SECRET_KEY',
+    'django-insecure-4)71!n@i4gt^6rqo4f&_uz0&f4=n_#^385a&$bt#*!tkg2bt29',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -45,7 +50,18 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'rest_framework',
     'rest_framework.authtoken',
+    'corsheaders',
     'claims',
+]
+
+# CORS: let the React dev servers call the API from the browser.
+# 3000 = Create React App / Next.js default, 5173 = Vite default.
+# The Authorization header (token) is allowed by django-cors-headers' defaults.
+# Note: the browser treats http://127.0.0.1:5173 as a different origin than
+# http://localhost:5173. Open the frontend via localhost, or add it here.
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:3000',
+    'http://localhost:5173',
 ]
 
 # Authentication:
@@ -65,6 +81,9 @@ REST_FRAMEWORK = {
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # Must come before CommonMiddleware so CORS headers are added to every
+    # response, including preflight OPTIONS and redirects.
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
