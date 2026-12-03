@@ -5,6 +5,26 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - Django project scaffolded (no DB wiring yet)
+
+- Created a Python 3.12 virtual environment in `venv/` (git-ignored).
+  Note: the `python` on PATH is MSYS2's, which builds a POSIX-layout venv that
+  cannot install Windows wheels; the venv was built with `py -3.12` instead.
+- Installed Django 6.1.4, djangorestframework 3.18.3, django-cors-headers 4.9.0,
+  python-dotenv 1.2.4, and **mysqlclient 2.3.2** (prebuilt Windows wheel, so the
+  pymysql fallback was not needed). Pinned in `requirements.txt`.
+- Ran `django-admin startproject config .` and `manage.py startapp claims`.
+- Confirmed `runserver` boots and serves `/` (HTTP 200), then stopped it.
+- **`migrate` was deliberately NOT run**: Django does not own the schema.
+  `settings.py` is still the stock default (SQLite, generated SECRET_KEY);
+  wiring it to MySQL via `DJANGO_DB_PASSWORD`, adding the apps, and moving the
+  secret key to `.env` is the next stage.
+- Why: establish the Django side before generating unmanaged models with
+  `inspectdb`. Revert: delete `config/`, `claims/`, `manage.py`,
+  `requirements.txt`, and `venv/`.
+
+---
+
 ## 2026-12-02 - schema.sql rebuilt to be SQL-first (from submitted GPR3 DDL)
 
 Baseline: the DDL submitted in GPR3-Group12. All changes below are deltas from that.
