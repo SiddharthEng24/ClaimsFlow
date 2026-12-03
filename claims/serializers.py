@@ -99,6 +99,30 @@ class ClaimSerializer(serializers.ModelSerializer):
                   'claimantname', 'payout', 'provider', 'policy', 'adjuster', 'policyholder']
 
 
+# ---------------------------------------------------------------------------
+# Write-workflow input (validated here for type/format only; business rules,
+# FKs and CHECK constraints are enforced by MySQL and surfaced as errors).
+# Field names match the read API's readable names.
+# ---------------------------------------------------------------------------
+class FileClaimInputSerializer(serializers.Serializer):
+    claim_id = serializers.IntegerField()           # schema has no AUTO_INCREMENT
+    service_date = serializers.DateField()
+    submitted_total = serializers.DecimalField(max_digits=12, decimal_places=2)
+    claimant_name = serializers.CharField(max_length=100)
+    provider = serializers.IntegerField()
+    policy = serializers.IntegerField()
+    adjuster = serializers.IntegerField()
+    policyholder = serializers.IntegerField()
+    receipt = serializers.CharField(max_length=255, required=False, allow_null=True)
+
+
+class ApproveClaimInputSerializer(serializers.Serializer):
+    payment_id = serializers.IntegerField()         # new Payout's ID
+    reimbursed_amount = serializers.DecimalField(max_digits=12, decimal_places=2)
+    percentage_reimbursed = serializers.DecimalField(max_digits=5, decimal_places=2)
+    bank_account = serializers.IntegerField()
+
+
 class ClaimDocumentSerializer(serializers.ModelSerializer):
     # ClaimID is both this table's PK and its FK to Claim.
     claim = fk('claimid_id')

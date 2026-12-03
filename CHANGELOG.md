@@ -5,6 +5,70 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - Claim write workflow endpoints (stored procedures)
+
+- **Added** three POST actions on the claims viewset. Each calls a stored
+  procedure through a raw DB cursor (`claims/procedures.py`), never the ORM:
+
+  | Endpoint | SQL executed (params bound by the driver) |
+  |---|---|
+  | `POST /api/claims/file/` | `CALL sp_FileClaim(%s, %s, %s, %s, %s, %s, %s, %s, %s)` |
+  | `POST /api/claims/{id}/approve/` | `SELECT ClaimStatus FROM Claim WHERE ClaimID = %s` then `CALL sp_ApproveClaim(%s, %s, %s, %s, %s)` |
+  | `POST /api/claims/{id}/reject/` | `SELECT ClaimStatus FROM Claim WHERE ClaimID = %s` then `CALL sp_RejectClaim(%s)` |
+
+  Request bodies use the read API's names: file takes `claim_id`,
+  `service_date`, `submitted_total`, `claimant_name`, `provider`, `policy`,
+  `adjuster`, `policyholder`, optional `receipt`. Approve takes `payment_id`,
+  `reimbursed_amount`, `percentage_reimbursed`, `bank_account`. Reject has no
+  body. The caller supplies `claim_id` / `payment_id` (the schema has no
+  AUTO_INCREMENT). Success returns the updated claim (201 for file, 200 otherwise).
+- **MySQL errors become clean JSON** (`{"error", "message", "mysql_errno"}`)
+  instead of a 500:
+  - 1644 (trigger SIGNAL SQLSTATE 45000) returns 422 `business_rule_violation`
+    with the trigger's own message.
+  - 1062 duplicate key returns 409.
+  - 1452 FK, 3819 CHECK, and 1048/1264/1292/1366/1406 bad values return 400.
+  - Unknown database errors still raise (500).
+  - Bad request bodies get DRF's 400 field errors.
+- **Explicit ROLLBACK on error.** Each procedure runs its own
+  `START TRANSACTION`, which implicitly commits any outer transaction, so
+  Django's `transaction.atomic()` cannot protect it. If a statement fails partway
+  (e.g. sp_ApproveClaim's Payout INSERT succeeds but its UPDATE fails), the
+  procedure exits with its transaction open, so the wrapper ROLLBACKs.
+- **API-side guard on approve/reject: the claim must exist (404) and be
+  Pending (409).** Why: the procedures do not check this themselves.
+  `sp_ApproveClaim` on a missing ClaimID would INSERT and COMMIT an orphan
+  Payout (its UPDATE matches 0 rows). Re-approving would create a second
+  payout and orphan the first. `sp_RejectClaim` would reject an Approved
+  claim while leaving its payout linked. The guard is check-then-call, so it
+  is not atomic under concurrent requests. **The proper fix is to move these
+  checks into the procedures as SIGNALs (a schema.sql change, not made).**
+- Claim URLs only match numeric IDs (`/api/claims/abc/...` returns 404, not a 500).
+- **Triggers are not reachable through these three endpoints:** sp_ApproveClaim
+  always links a payout, and no endpoint inserts PolicyHolders/Adjusters. The
+  error path was verified by sending trigger-firing SQL through the same
+  `run_write` wrapper. All three triggers returned 422 with their messages, and
+  nothing was written.
+- Verified on the dev server against the seeded data:
+  - Filed claim 8004 (201, Pending, SubmissionDate = today).
+  - Approved 8003 (200, Approved, payout 7003 created).
+  - Rejected 8004 (200).
+  - Error cases: re-approve 8003 returns 409; reject or approve of 9999 returns
+    404 with no orphan payout; duplicate ClaimID returns 409; unknown provider
+    returns 400; negative total returns 400 (CHECK); missing fields return 400;
+    approve at 150% returns 400 (CHECK) and reusing PaymentID 7001 returns 409.
+    After both failures, claim 8005 was still Pending and no payout was created.
+  - Not demonstrated: a failure in sp_ApproveClaim's UPDATE *after* its INSERT
+    succeeded. No input reaches that state today; the ROLLBACK covers it by
+    design.
+  - Database reset with seed.sql afterwards; seeded state confirmed.
+- schema.sql not changed.
+- Revert: delete `claims/procedures.py`; remove the input serializers and the
+  `file`/`approve`/`reject` actions from `claims/serializers.py` and
+  `claims/views.py`.
+
+---
+
 ## 2026-12-02 - Read-only REST API (DRF) over the core tables
 
 - **Added** `claims/serializers.py`, read-only viewsets in `claims/views.py`,
