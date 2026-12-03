@@ -5,6 +5,51 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - Read-only REST API (DRF) over the core tables
+
+- **Added** `claims/serializers.py`, read-only viewsets in `claims/views.py`,
+  `claims/urls.py` (DefaultRouter), and mounted it at `/api/` in `config/urls.py`.
+- Endpoints (list + detail, GET only; POST/PUT/DELETE return 405):
+
+  | URL | Table | Lookup |
+  |---|---|---|
+  | `/api/endusers/` | EndUser | EndUserID |
+  | `/api/policyholders/` | PolicyHolder | CertificateID |
+  | `/api/adjusters/` | Adjuster | EmployeeID |
+  | `/api/policies/` | InsurancePolicy | PolicyID |
+  | `/api/benefits/` | Benefits | BenefitsID |
+  | `/api/providers/` | ServiceProvider | ProviderID |
+  | `/api/payouts/` | Payout | PaymentID |
+  | `/api/claims/` | Claim | ClaimID |
+  | `/api/claim-documents/` | ClaimDocument | ClaimID |
+
+- **Readable FK names in JSON** while models keep inspectdb names:
+  `enduserid -> enduser`, `certificateid -> policyholder`,
+  `employeeid -> adjuster`, `policyid -> policy`, `providerid -> provider`,
+  `paymentid -> payout`, `accountid -> bank_account`, `claimid -> claim`
+  (ClaimDocument). Each FK is the referenced ID, read from the raw `_id`
+  column, so serializing does not query the related table.
+- `familycoverage` and `complyagreement` (MySQL BOOLEAN = TINYINT(1),
+  IntegerField in the models) are serialized as JSON `true`/`false`.
+- Non-FK field names are still inspectdb's lowercase names (`claimstatus`,
+  `submissiondate`, ...).
+- **settings.py:** added `rest_framework` to `INSTALLED_APPS`, and a
+  `REST_FRAMEWORK` block with no authentication classes, `AllowAny`, and
+  `UNAUTHENTICATED_USER = None`. Why: Django's auth/session tables do not
+  exist (we never migrate), so DRF's default SessionAuthentication would query
+  the missing `django_session` table whenever a browser sent a session cookie.
+  Revisit when authentication is designed. **Until then every endpoint is
+  public.**
+- Models still unmanaged; writes still go through stored procedures (later stage).
+- Verified with the dev server: all 9 list endpoints return the seeded rows
+  (5, 3, 2, 3, 4, 3, 2, 3, 3); one detail URL per resource returns 200;
+  `/api/claims/9999/` returns 404; `POST /api/claims/` returns 405; the
+  browsable HTML API renders, even with a stale session cookie.
+- Revert: delete `claims/serializers.py` and `claims/urls.py`, restore
+  `claims/views.py`, and remove the `api/` route and `REST_FRAMEWORK` settings.
+
+---
+
 ## 2026-12-02 - seed.sql: claim 8003 is now a genuine Pending claim
 
 - **Changed in `seed.sql`:** payout 7003 is no longer created, and claim 8003

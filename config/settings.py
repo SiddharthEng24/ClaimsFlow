@@ -43,8 +43,19 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
     'claims',
 ]
+
+# Django's own auth/session tables were never migrated into this database
+# (schema.sql owns it), so DRF must not try to authenticate via sessions yet:
+# a stray sessionid cookie would make it query the missing django_session table.
+# Revisit when authentication is added.
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.AllowAny'],
+    'UNAUTHENTICATED_USER': None,
+}
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
