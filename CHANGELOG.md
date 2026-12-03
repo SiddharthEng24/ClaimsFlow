@@ -5,6 +5,70 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - schema.sql: precondition checks in sp_ApproveClaim / sp_RejectClaim
+
+### schema.sql change (database rebuilt)
+- **`sp_ApproveClaim` and `sp_RejectClaim` now validate the claim themselves,**
+  inside their own transaction, before writing anything:
+  1. `SELECT 1, ClaimStatus INTO v_found, v_status FROM Claim WHERE ClaimID = p_ClaimID FOR UPDATE`
+     locks the claim row until COMMIT/ROLLBACK.
+  2. No row: `SIGNAL SQLSTATE '45000'` with `MYSQL_ERRNO = 45001`,
+     "Claim N does not exist."
+  3. Status not `'Pending'` (NULL included): `SIGNAL SQLSTATE '45000'` with
+     `MYSQL_ERRNO = 45002`. Approve: "Claim N is not Pending (current status:
+     X) and cannot be approved." Reject: "Cannot reject a non-Pending claim:
+     claim N is X."
+  4. Only then does approve INSERT the Payout and UPDATE the claim, and reject
+     UPDATE the claim.
+- Both procedures also got `DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN
+  ROLLBACK; RESIGNAL; END`. Any error (these SIGNALs, or an FK/CHECK/
+  duplicate-key failure on the Payout INSERT) rolls the whole transaction back,
+  releases the row lock, and passes the original error to the caller unchanged.
+  `sp_RejectClaim` previously had no transaction at all.
+- Custom `MYSQL_ERRNO` values (45001/45002) let the API tell "not found"
+  from "not Pending" apart, and both apart from the trigger SIGNALs, which keep
+  MySQL's default 1644.
+- Why: before this, `sp_ApproveClaim` on a missing claim committed an orphan
+  Payout, re-approving created a second payout and orphaned the first, and
+  `sp_RejectClaim` would reject an Approved claim while leaving its payout
+  linked. `FOR UPDATE` makes concurrent approvals of the same claim
+  serialize: the second waits for the lock, then sees `Approved` and SIGNALs.
+- `sp_FileClaim` unchanged (FK and duplicate-key errors already cover it).
+- **Diverges further from the submitted GPR3** (which had no stored
+  procedures; these were added in the schema rebuild and are now also
+  stricter). Update the GPR3 doc if resubmitted.
+- **Teammates must rebuild:** re-run `schema.sql` then `seed.sql`. This drops
+  and recreates `Group12_InsuranceDB`. Models need no re-sync (no table or
+  column changed; procedures are invisible to inspectdb).
+
+### API change
+- Removed the app-layer pre-check (`SELECT ClaimStatus ...` before the CALL)
+  from `claims/procedures.py`. Each endpoint is now a single CALL; the
+  procedure's SIGNAL is the source of truth. The wrapper maps
+  45001 to **404 `claim_not_found`** and 45002 to **409
+  `claim_not_pending`**, returning the procedure's message. Trigger SIGNALs
+  (1644) still return 422.
+- The wrapper's explicit ROLLBACK stays, now only needed for `sp_FileClaim`,
+  which has no exit handler.
+
+### Verified (rebuilt database, dev server, then re-seeded)
+- Approve 8003 returns 200. Approving 8003 again returns 409 (45002) with the
+  procedure's message.
+- Reject 8001 (Approved) returns 409 (45002). Reject 8004 twice: 200, then 409.
+- Approve/reject 9999 returns 404 (45001), and no payout is created.
+- Approve at 150% returns 400 (CHECK); the claim stays Pending and can still be rejected.
+- Concurrency: two simultaneous approvals of the same Pending claim, with
+  different PaymentIDs. Exactly one got 200, the other 409, and only one payout
+  was created.
+- Without the API wrapper, on one connection: after each failing CALL (SIGNAL
+  path and CHECK-after-lock path), `information_schema.INNODB_TRX` showed no
+  open transaction for the connection, confirming the procedures roll themselves back.
+- Server SQL log shows only the CALL per request (no pre-check SELECT).
+- Revert: restore the previous procedure bodies in schema.sql, rebuild, and
+  restore `require_pending` in `claims/procedures.py`.
+
+---
+
 ## 2026-12-02 - Claim write workflow endpoints (stored procedures)
 
 - **Added** three POST actions on the claims viewset. Each calls a stored

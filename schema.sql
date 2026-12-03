@@ -270,6 +270,12 @@ BEGIN
 END$$
 
 -- Approve a claim: create the payout and link it, flip status.
+-- Preconditions are checked FIRST, under a row lock, so no orphan payout can
+-- ever be created and two concurrent approvals cannot both pass the check:
+--   * claim must exist     -> SIGNAL 45000, MYSQL_ERRNO 45001
+--   * claim must be Pending -> SIGNAL 45000, MYSQL_ERRNO 45002
+-- Any error (these SIGNALs, FK/CHECK/duplicate-key) rolls back the whole
+-- transaction and is re-raised to the caller unchanged.
 CREATE PROCEDURE sp_ApproveClaim (
     IN p_ClaimID          INT,
     IN p_PaymentID        INT,
@@ -278,7 +284,34 @@ CREATE PROCEDURE sp_ApproveClaim (
     IN p_AccountID        INT
 )
 BEGIN
+    DECLARE v_found  INT DEFAULT 0;
+    DECLARE v_status VARCHAR(30);
+    DECLARE v_msg    VARCHAR(255);
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
     START TRANSACTION;
+
+    -- Lock the claim row until COMMIT/ROLLBACK.
+    SELECT 1, ClaimStatus INTO v_found, v_status
+    FROM   Claim
+    WHERE  ClaimID = p_ClaimID
+    FOR UPDATE;
+
+    IF v_found = 0 THEN
+        SET v_msg = CONCAT('Claim ', p_ClaimID, ' does not exist.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg, MYSQL_ERRNO = 45001;
+    END IF;
+
+    IF v_status IS NULL OR v_status <> 'Pending' THEN
+        SET v_msg = CONCAT('Claim ', p_ClaimID, ' is not Pending (current status: ',
+                           COALESCE(v_status, 'NULL'), ') and cannot be approved.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg, MYSQL_ERRNO = 45002;
+    END IF;
+
     INSERT INTO Payout (PaymentID, ReimbursedAmount, PercentageReimbursed,
                         PaymentDate, AccountID)
     VALUES (p_PaymentID, p_ReimbursedAmount, p_Percentage, CURDATE(), p_AccountID);
@@ -290,10 +323,40 @@ BEGIN
     COMMIT;
 END$$
 
--- Reject a claim.
+-- Reject a claim. Same locked precondition checks as sp_ApproveClaim:
+--   * claim must exist      -> SIGNAL 45000, MYSQL_ERRNO 45001
+--   * claim must be Pending -> SIGNAL 45000, MYSQL_ERRNO 45002
 CREATE PROCEDURE sp_RejectClaim (IN p_ClaimID INT)
 BEGIN
+    DECLARE v_found  INT DEFAULT 0;
+    DECLARE v_status VARCHAR(30);
+    DECLARE v_msg    VARCHAR(255);
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    SELECT 1, ClaimStatus INTO v_found, v_status
+    FROM   Claim
+    WHERE  ClaimID = p_ClaimID
+    FOR UPDATE;
+
+    IF v_found = 0 THEN
+        SET v_msg = CONCAT('Claim ', p_ClaimID, ' does not exist.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg, MYSQL_ERRNO = 45001;
+    END IF;
+
+    IF v_status IS NULL OR v_status <> 'Pending' THEN
+        SET v_msg = CONCAT('Cannot reject a non-Pending claim: claim ', p_ClaimID,
+                           ' is ', COALESCE(v_status, 'NULL'), '.');
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg, MYSQL_ERRNO = 45002;
+    END IF;
+
     UPDATE Claim SET ClaimStatus = 'Rejected' WHERE ClaimID = p_ClaimID;
+    COMMIT;
 END$$
 
 DELIMITER ;

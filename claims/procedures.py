@@ -19,14 +19,17 @@ SQL_FILE_CLAIM = "CALL sp_FileClaim(%s, %s, %s, %s, %s, %s, %s, %s, %s)"
 SQL_APPROVE_CLAIM = "CALL sp_ApproveClaim(%s, %s, %s, %s, %s)"
 SQL_REJECT_CLAIM = "CALL sp_RejectClaim(%s)"
 
-# Pre-check used by approve/reject (see claim_status below).
-SQL_CLAIM_STATUS = "SELECT ClaimStatus FROM Claim WHERE ClaimID = %s"
-
 # ---------------------------------------------------------------------------
 # MySQL error number -> (HTTP status, error code)
 # ---------------------------------------------------------------------------
 MYSQL_ERRORS = {
-    1644: (422, 'business_rule_violation'),   # SIGNAL SQLSTATE '45000' from a trigger/procedure
+    # Precondition SIGNALs raised inside sp_ApproveClaim / sp_RejectClaim
+    # (SQLSTATE '45000' with a custom MYSQL_ERRNO, see schema.sql). The
+    # procedure checks the claim under a row lock, so it is the source of truth.
+    45001: (404, 'claim_not_found'),
+    45002: (409, 'claim_not_pending'),
+    # SIGNAL SQLSTATE '45000' without a custom errno: the business-rule triggers.
+    1644: (422, 'business_rule_violation'),
     1062: (409, 'duplicate_key'),             # primary key / UNIQUE already exists
     1452: (400, 'invalid_reference'),         # FK target does not exist
     3819: (400, 'check_constraint_violated'), # CHECK constraint failed
@@ -61,10 +64,11 @@ def run_write(sql, params):
 
     The procedures open their own START TRANSACTION, which in MySQL implicitly
     commits any outer transaction, so Django's transaction.atomic() cannot
-    protect them. If a statement inside a procedure fails after an earlier one
-    succeeded (e.g. sp_ApproveClaim's Payout INSERT went through but its
-    UPDATE failed), the procedure exits with its transaction still open, so
-    we ROLLBACK explicitly to discard the partial work.
+    protect them. sp_ApproveClaim and sp_RejectClaim roll themselves back on
+    error (EXIT HANDLER ... ROLLBACK; RESIGNAL). sp_FileClaim does not: if its
+    ClaimDocument INSERT failed after the Claim INSERT, its transaction would
+    be left open. The explicit ROLLBACK here discards that partial work and
+    is harmless when there is nothing to roll back.
     """
     try:
         with connection.cursor() as cursor:
@@ -91,33 +95,9 @@ def _mysql_error(exc):
     return None, str(exc)
 
 
-def claim_status(claim_id):
-    """Return the claim's current status, or None if the claim does not exist."""
-    with connection.cursor() as cursor:
-        cursor.execute(SQL_CLAIM_STATUS, [claim_id])
-        row = cursor.fetchone()
-    return row[0] if row else None
-
-
-def require_pending(claim_id, action):
-    """Guard for approve/reject.
-
-    sp_ApproveClaim / sp_RejectClaim do not check the claim themselves:
-    approving a missing ClaimID would still INSERT and COMMIT an orphan Payout,
-    and re-approving would create a second payout and orphan the first. Until
-    those checks live in the procedures (a schema.sql change), the API refuses
-    anything that is not an existing Pending claim.
-    """
-    status = claim_status(claim_id)
-    if status is None:
-        raise ProcedureError(404, 'claim_not_found', f'Claim {claim_id} does not exist.')
-    if status != 'Pending':
-        raise ProcedureError(409, 'claim_not_pending',
-                             f'Claim {claim_id} is {status}; only Pending claims can be {action}.')
-
-
 # ---------------------------------------------------------------------------
-# One function per procedure
+# One function per procedure. No app-layer pre-checks: the procedures
+# validate the claim themselves (locked, inside their transaction).
 # ---------------------------------------------------------------------------
 def file_claim(d):
     run_write(SQL_FILE_CLAIM, [
@@ -127,7 +107,6 @@ def file_claim(d):
 
 
 def approve_claim(claim_id, d):
-    require_pending(claim_id, 'approved')
     run_write(SQL_APPROVE_CLAIM, [
         claim_id, d['payment_id'], d['reimbursed_amount'], d['percentage_reimbursed'],
         d['bank_account'],
@@ -135,5 +114,4 @@ def approve_claim(claim_id, d):
 
 
 def reject_claim(claim_id):
-    require_pending(claim_id, 'rejected')
     run_write(SQL_REJECT_CLAIM, [claim_id])
