@@ -3,59 +3,101 @@
 Reads (list + retrieve) use the unmanaged models. The only writes are the claim
 workflow actions on ClaimViewSet (file / approve / reject), which call the
 stored procedures through a raw cursor in claims/procedures.py, never the ORM.
+
+Access (all endpoints require login; roles come from claims/permissions.py):
+
+    policies, benefits, providers       any logged-in user
+    claims  list / retrieve             member: own claims only; adjuster: all
+    claims  file                        member only, always as themselves
+    claims  approve / reject            adjuster only
+    endusers, policyholders, adjusters,
+    payouts, claim-documents            adjuster only
 """
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import models, procedures, serializers
+from .permissions import MEMBER, IsAdjuster, IsMember, IsMemberOrAdjuster, get_role
 
 
-class EndUserViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = models.Enduser.objects.order_by('enduserid')
-    serializer_class = serializers.EndUserSerializer
-
-
-class PolicyHolderViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = models.Policyholder.objects.order_by('certificateid')
-    serializer_class = serializers.PolicyHolderSerializer
-
-
-class AdjusterViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = models.Adjuster.objects.order_by('employeeid')
-    serializer_class = serializers.AdjusterSerializer
-
-
+# --- Reference data: readable by any logged-in user ------------------------
 class InsurancePolicyViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = models.Insurancepolicy.objects.order_by('policyid')
     serializer_class = serializers.InsurancePolicySerializer
+    permission_classes = [IsAuthenticated]
 
 
 class BenefitsViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = models.Benefits.objects.order_by('benefitsid')
     serializer_class = serializers.BenefitsSerializer
+    permission_classes = [IsAuthenticated]
 
 
 class ServiceProviderViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = models.Serviceprovider.objects.order_by('providerid')
     serializer_class = serializers.ServiceProviderSerializer
+    permission_classes = [IsAuthenticated]
+
+
+# --- People and money: adjusters only ---------------------------------------
+class EndUserViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = models.Enduser.objects.order_by('enduserid')
+    serializer_class = serializers.EndUserSerializer
+    permission_classes = [IsAdjuster]
+
+
+class PolicyHolderViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = models.Policyholder.objects.order_by('certificateid')
+    serializer_class = serializers.PolicyHolderSerializer
+    permission_classes = [IsAdjuster]
+
+
+class AdjusterViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = models.Adjuster.objects.order_by('employeeid')
+    serializer_class = serializers.AdjusterSerializer
+    permission_classes = [IsAdjuster]
 
 
 class PayoutViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = models.Payout.objects.order_by('paymentid')
     serializer_class = serializers.PayoutSerializer
+    permission_classes = [IsAdjuster]
 
 
+class ClaimDocumentViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = models.Claimdocument.objects.order_by('claimid')
+    serializer_class = serializers.ClaimDocumentSerializer
+    permission_classes = [IsAdjuster]
+
+
+# --- Claims -----------------------------------------------------------------
 class ClaimViewSet(viewsets.ReadOnlyModelViewSet):
     """Claims: read endpoints, plus the stored-procedure workflow actions.
 
-    POST /api/claims/file/           -> CALL sp_FileClaim(...)
-    POST /api/claims/{id}/approve/   -> CALL sp_ApproveClaim(...)
-    POST /api/claims/{id}/reject/    -> CALL sp_RejectClaim(id)
+    POST /api/claims/file/           -> CALL sp_FileClaim(...)       (member)
+    POST /api/claims/{id}/approve/   -> CALL sp_ApproveClaim(...)    (adjuster)
+    POST /api/claims/{id}/reject/    -> CALL sp_RejectClaim(id)      (adjuster)
     """
-    queryset = models.Claim.objects.order_by('claimid')
     serializer_class = serializers.ClaimSerializer
     lookup_value_regex = r'\d+'   # ClaimID is an INT; non-numeric ids are a 404
+
+    def get_permissions(self):
+        if self.action == 'file':
+            return [IsMember()]
+        if self.action in ('approve', 'reject'):
+            return [IsAdjuster()]
+        return [IsMemberOrAdjuster()]
+
+    def get_queryset(self):
+        qs = models.Claim.objects.order_by('claimid')
+        role = get_role(self.request)
+        if role.name == MEMBER:
+            # Members only ever see their own claims; anyone else's is a 404.
+            qs = qs.filter(certificateid_id=role.certificate_id)
+        return qs
 
     def get_serializer_class(self):
         # Lets the browsable API show the right input form for each action.
@@ -75,7 +117,11 @@ class ClaimViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=False, methods=['post'])
     def file(self, request):
-        data = self._validated(serializers.FileClaimInputSerializer, request)
+        data = dict(self._validated(serializers.FileClaimInputSerializer, request))
+        own = get_role(request).certificate_id
+        if data.get('policyholder') not in (None, own):
+            raise PermissionDenied('Members can only file claims for themselves.')
+        data['policyholder'] = own
         return self._run(procedures.file_claim, data, claim_id=data['claim_id'], created=True)
 
     @action(detail=True, methods=['post'])
@@ -94,8 +140,3 @@ class ClaimViewSet(viewsets.ReadOnlyModelViewSet):
         s = serializer_class(data=request.data)
         s.is_valid(raise_exception=True)   # -> 400 with field errors
         return s.validated_data
-
-
-class ClaimDocumentViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = models.Claimdocument.objects.order_by('claimid')
-    serializer_class = serializers.ClaimDocumentSerializer

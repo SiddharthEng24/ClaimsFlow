@@ -5,6 +5,93 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - Authentication and role-based permissions
+
+### New Django-managed tables (outside the insurance schema)
+- **Ran `migrate` for the first time** (approved carve-out, recorded in CLAUDE.md
+  rule 2). It created only Django's own tables in `Group12_InsuranceDB`:
+  `auth_group`, `auth_group_permissions`, `auth_permission`, `auth_user`,
+  `auth_user_groups`, `auth_user_user_permissions`, `authtoken_token`,
+  `django_admin_log`, `django_content_type`, `django_migrations`,
+  `django_session`, and `claims_userprofile`.
+- `claims/migrations/0001_initial.py` lists the 13 unmanaged insurance models
+  as `CreateModel` operations, but `sqlmigrate` shows them all as `(no-op)`.
+  The only real DDL is `CREATE TABLE claims_userprofile` (+ FK to `auth_user`).
+- Verified untouched: a fingerprint of every insurance table, view, procedure
+  and trigger definition, plus all 13 row counts, was identical before and
+  after `migrate`.
+- schema.sql not changed. These tables are not in schema.sql and are not
+  part of the graded SQL.
+- **Rebuild order changed.** schema.sql starts with `DROP DATABASE`, which also
+  drops the Django tables, users and tokens. A full rebuild is now:
+  `schema.sql` -> `manage.py migrate` -> `seed.sql` -> `manage.py create_test_users`.
+  Re-running only `seed.sql` keeps users and tokens (verified: tokens issued
+  before a reseed still work after it).
+
+### Link model `UserProfile` (managed, `claims/models.py`)
+- `user` is a OneToOne to Django's `User`; `enduser` points at `EndUser` by
+  `EndUserID`.
+- `enduser` uses `db_constraint=False` (no MySQL foreign key). Why: seed.sql
+  runs `DELETE FROM EndUser`, which a real FK from this table would block.
+  Seeded EndUserIDs are fixed, so links stay valid across reseeds.
+- Hand-written below the inspectdb output; keep it when re-running inspectdb.
+- Added `DEFAULT_AUTO_FIELD = BigAutoField` (Django 5.2 warns without it;
+  the 6.1-generated settings had dropped it).
+
+### Authentication
+- DRF `TokenAuthentication` for the React SPA:
+  `POST /api/auth/token/ {"username", "password"}` returns `{"token"}`; then send
+  `Authorization: Token <key>`. Wrong credentials return 400.
+- `SessionAuthentication` too, so the browsable API can log in at `/api-auth/login/`.
+- Default permission is now `IsAuthenticated`: no anonymous access anywhere
+  (401). This replaces the earlier "no auth, AllowAny" setting.
+
+### Roles (`claims/permissions.py`)
+- Derived, not stored: the linked EndUser is a PolicyHolder ("member", scoped
+  to its CertificateID) or an Adjuster ("adjuster"). The ISA triggers guarantee
+  it is never both.
+
+  | Endpoint | member | adjuster |
+  |---|---|---|
+  | policies, providers, benefits | read | read |
+  | claims list/retrieve | **own claims only** (others' = 404) | all |
+  | claims/file | yes, always as themselves | 403 |
+  | claims/{id}/approve, reject | 403 | yes |
+  | endusers, policyholders, adjusters, payouts, claim-documents | 403 | read |
+
+- File: `policyholder` is now optional in the body; the API sets it to the
+  caller's CertificateID and returns 403 if a different one is sent.
+- Decisions not in the original spec: adjusters cannot file; the people/money
+  endpoints are adjuster-only; adjusters may approve any claim, not only the
+  ones assigned to them.
+
+### Test users (`python manage.py create_test_users`)
+- `siddharth` / `claimsflow-member-dev`: member, EndUser 1 (PolicyHolder 1001).
+- `amrita` / `claimsflow-adjuster-dev`: adjuster, EndUser 4 (Adjuster 5001).
+- Idempotent (re-running resets the passwords and links). The passwords are
+  dev-only and public in git. Override them with `CLAIMSFLOW_MEMBER_PASSWORD` /
+  `CLAIMSFLOW_ADJUSTER_PASSWORD`. The command refuses to run when `DEBUG` is False.
+
+### Verified (dev server)
+- 28/28 checks:
+  - Both users obtain tokens; no token returns 401.
+  - Member: sees only 8001; Brian's 8002 returns 404; approve/reject return
+    403; reference endpoints 200; payouts/endusers/claim-documents 403; files
+    8004 as 1001 (201); filing as 1002 returns 403.
+  - Adjuster: sees all claims; filing returns 403; approves 8003; rejects 8004;
+    re-approving 8003 still returns the procedure's 409.
+- Database re-seeded afterwards.
+
+### Known gap (not fixed)
+- **A member can file a claim against another policyholder's policy.**
+  Verified: `siddharth` filed against policy 3002 (Brian's) and got 201.
+  `sp_FileClaim` does not check that `PolicyID` belongs to `CertificateID`
+  (nor that the provider serves that policy via ProvidesService). Proposed fix:
+  a precondition SIGNAL in `sp_FileClaim` (schema.sql change).
+- CORS is still not configured for the React dev server.
+
+---
+
 ## 2026-12-02 - schema.sql: sp_FileClaim rolls itself back on failure
 
 - **schema.sql change:** `sp_FileClaim` now has the same

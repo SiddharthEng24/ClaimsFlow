@@ -112,7 +112,9 @@ class FileClaimInputSerializer(serializers.Serializer):
     provider = serializers.IntegerField()
     policy = serializers.IntegerField()
     adjuster = serializers.IntegerField()
-    policyholder = serializers.IntegerField()
+    # Optional: the API fills in the logged-in member's own CertificateID and
+    # rejects (403) any other value.
+    policyholder = serializers.IntegerField(required=False)
     receipt = serializers.CharField(max_length=255, required=False, allow_null=True)
 
 

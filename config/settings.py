@@ -44,17 +44,22 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    'rest_framework.authtoken',
     'claims',
 ]
 
-# Django's own auth/session tables were never migrated into this database
-# (schema.sql owns it), so DRF must not try to authenticate via sessions yet:
-# a stray sessionid cookie would make it query the missing django_session table.
-# Revisit when authentication is added.
+# Authentication:
+#   * TokenAuthentication for the React SPA: POST /api/auth/token/ with
+#     username + password, then send "Authorization: Token <key>".
+#   * SessionAuthentication so the browsable API can log in at /api-auth/login/.
+# Every endpoint requires login by default; per-role rules live in
+# claims/permissions.py.
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [],
-    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.AllowAny'],
-    'UNAUTHENTICATED_USER': None,
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
 }
 
 MIDDLEWARE = [
@@ -141,6 +146,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+
+# Primary key type for Django-managed models (auth support tables only;
+# the insurance tables are unmanaged and keep their own INT keys).
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 # Email
