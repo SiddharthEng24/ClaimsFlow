@@ -5,6 +5,16 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-02 - Ignore local Claude Code settings
+
+- Added `.claude/settings.local.json` to `.gitignore`. It is a per-user file
+  (it turns off commit and PR attribution for this checkout) and must not be
+  committed.
+- Earlier commit messages on `main` were rewritten to remove automated
+  `Co-Authored-By` trailers. No file contents or dates changed. The old
+  history is kept on the local branch `backup-before-attribution-cleanup`.
+- Revert: delete the `.gitignore` line.
+
 ## 2026-12-02 - /api/me/ and bank-account lookup (README gaps closed)
 
 - **`GET /api/me/`** (any logged-in user) returns the caller's own identity:
