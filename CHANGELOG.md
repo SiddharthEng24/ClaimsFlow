@@ -144,8 +144,8 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ### New Django-managed tables (outside the insurance schema)
 - **Ran `migrate` for the first time** (carve-out approved by Siddharth on
-  2026-12-02; CLAUDE.md rule 2 still says "Do NOT ... migrate" and has not been
-  updated yet). It created only Django's own tables in `Group12_InsuranceDB`:
+  2026-12-02; recorded under CLAUDE.md rule 2 in a later commit the same day).
+  It created only Django's own tables in `Group12_InsuranceDB`:
   `auth_group`, `auth_group_permissions`, `auth_permission`, `auth_user`,
   `auth_user_groups`, `auth_user_user_permissions`, `authtoken_token`,
   `django_admin_log`, `django_content_type`, `django_migrations`,

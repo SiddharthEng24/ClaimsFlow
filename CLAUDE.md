@@ -20,6 +20,13 @@ teammates and consumes this API.
 2. Do NOT create or migrate tables with Django. Django uses UNMANAGED models
    (`managed = False`) generated from the existing database with `inspectdb`.
    Django must never own or alter the schema.
+   Carve-out (approved): migrate IS run, but only creates Django's own
+   auth-support tables (auth_*, django_*, authtoken_token, and the managed
+   claims_userprofile link model). The insurance tables are unmanaged, so
+   their migration operations are no-ops; verify with manage.py sqlmigrate
+   before applying any new migration. Because schema.sql drops the whole
+   database, a full rebuild is schema.sql -> manage.py migrate -> seed.sql ->
+   manage.py create_test_users. Re-running only seed.sql keeps users and tokens.
 3. The claim write workflow (file / approve / reject) goes through the stored
    procedures `sp_FileClaim`, `sp_ApproveClaim`, `sp_RejectClaim`, called via a
    database cursor, NOT the ORM.
