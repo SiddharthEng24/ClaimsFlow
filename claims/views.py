@@ -179,7 +179,8 @@ class ClaimViewSet(viewsets.ReadOnlyModelViewSet):
         role = get_role(self.request)
         if role.name == MEMBER:
             # Members only ever see their own claims; anyone else's is a 404.
-            qs = qs.filter(certificateid_id=role.certificate_id)
+            # Join the payout so payout_details costs no extra query per row.
+            qs = qs.filter(certificateid_id=role.certificate_id).select_related('paymentid')
         return qs
 
     def get_serializer_class(self):
@@ -195,7 +196,8 @@ class ClaimViewSet(viewsets.ReadOnlyModelViewSet):
         except procedures.ProcedureError as err:
             return Response(err.as_response_data(), status=err.status)
         claim = models.Claim.objects.get(pk=claim_id)
-        return Response(serializers.ClaimSerializer(claim).data,
+        serializer = serializers.ClaimSerializer(claim, context=self.get_serializer_context())
+        return Response(serializer.data,
                         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
     @action(detail=False, methods=['post'])

@@ -64,12 +64,20 @@ export function MyClaimsPage() {
 
   const stats = useMemo(() => {
     const filedThisYear = claims.filter((c) => yearOf(c.submissiondate) === thisYear)
-    const approvedThisYear = filedThisYear.filter((c) => c.claimstatus === 'Approved')
+    // Reimbursed this year = approved claims whose payout was paid this year
+    // (falling back to the submission year if the payout has no date).
+    const reimbursedThisYear = claims.filter(
+      (c) =>
+        c.claimstatus === 'Approved' &&
+        c.payout_details !== null &&
+        yearOf(c.payout_details.paymentdate ?? c.submissiondate) === thisYear,
+    )
     const pending = claims.filter((c) => c.claimstatus === 'Pending')
     return {
       filedThisYear: filedThisYear.length,
-      approvedThisYear: approvedThisYear.length,
-      approvedTotal: sumMoney(approvedThisYear.map((c) => c.submittedtotal)),
+      reimbursedClaims: reimbursedThisYear.length,
+      reimbursedTotal: sumMoney(reimbursedThisYear.map((c) => c.payout_details!.reimbursedamount)),
+      reimbursedOn: sumMoney(reimbursedThisYear.map((c) => c.submittedtotal)),
       pending: pending.length,
       pendingTotal: sumMoney(pending.map((c) => c.submittedtotal)),
     }
@@ -103,7 +111,16 @@ export function MyClaimsPage() {
       header: 'Amount',
       align: 'right',
       numeric: true,
-      render: (c) => <span className={styles.amount}>{formatMoney(c.submittedtotal)}</span>,
+      render: (c) => (
+        <div className={styles.amountCell}>
+          <span className={styles.amount}>{formatMoney(c.submittedtotal)}</span>
+          {c.payout_details && (
+            <span className={styles.reimbursed}>
+              {formatMoney(c.payout_details.reimbursedamount)} reimbursed
+            </span>
+          )}
+        </div>
+      ),
     },
     { key: 'status', header: 'Status', render: (c) => <StatusPill status={c.claimstatus} /> },
   ]
@@ -128,10 +145,14 @@ export function MyClaimsPage() {
 
       <section className={styles.tiles} aria-label="Summary">
         <StatTile
-          label="Approved this year"
+          label="Reimbursed this year"
           loading={loading}
-          value={formatMoney(stats.approvedTotal)}
-          caption={`Submitted amount · ${plural(stats.approvedThisYear, 'claim')}`}
+          value={formatMoney(stats.reimbursedTotal)}
+          caption={
+            stats.reimbursedClaims > 0
+              ? `On ${formatMoney(stats.reimbursedOn)} submitted · ${plural(stats.reimbursedClaims, 'claim')}`
+              : 'No payouts yet this year'
+          }
         />
         <StatTile
           label="Claims filed"

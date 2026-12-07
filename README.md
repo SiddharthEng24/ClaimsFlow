@@ -223,8 +223,20 @@ All paths start with `http://127.0.0.1:8000`. "Read" means GET list
 ```json
 {"claimid": 8003, "submissiondate": "2026-03-28", "servicedate": "2026-03-25",
  "claimstatus": "Pending", "submittedtotal": "90.00", "claimantname": "Tiffany Okura",
- "payout": null, "provider": 6003, "policy": 3003, "adjuster": 5001, "policyholder": 1003}
+ "payout": null, "payout_details": null,
+ "provider": 6003, "policy": 3003, "adjuster": 5001, "policyholder": 1003}
 ```
+
+`payout_details` lets a member see what they were paid on their **own**
+claims. It's filled in only when the logged-in user is the member who owns
+the claim and the claim has a payout:
+```json
+"payout_details": {"reimbursedamount": "240.00", "percentagereimbursed": "80.00",
+                   "paymentdate": "2026-03-10"}
+```
+It's `null` for Pending claims and always `null` for adjusters, who read
+payouts from `/api/payouts/`. It never includes the bank account. Members
+still can't use `/api/payouts/` (403).
 
 **Policy** (`/api/policies/`)
 ```json

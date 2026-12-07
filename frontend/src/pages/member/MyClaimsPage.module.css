@@ -63,8 +63,20 @@
   color: var(--muted);
 }
 
+.amountCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
 .amount {
   font-weight: 500;
+}
+
+.reimbursed {
+  font-size: var(--text-small);
+  color: var(--status-approved-fg);
 }
 
 .footnote {

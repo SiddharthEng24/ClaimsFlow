@@ -31,6 +31,13 @@ export interface NextIds {
   payment_id: number
 }
 
+/** The payout on a member's own claim (see Claim.payout_details). */
+export interface PayoutDetails {
+  reimbursedamount: string
+  percentagereimbursed: string | null
+  paymentdate: string | null
+}
+
 export interface Claim {
   claimid: number
   submissiondate: string
@@ -39,6 +46,11 @@ export interface Claim {
   submittedtotal: string
   claimantname: string
   payout: number | null
+  /**
+   * Filled in only for the member who owns the claim, once it has a payout.
+   * Always null for adjusters (they read /api/payouts/) and for Pending claims.
+   */
+  payout_details: PayoutDetails | null
   provider: number
   policy: number
   adjuster: number

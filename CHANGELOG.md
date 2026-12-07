@@ -5,6 +5,43 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-06 - Members can see the payout on their own claims
+
+The earlier "My claims" entry noted that members couldn't see reimbursed
+amounts. This fixes it with an API change only: no schema change and no
+model re-sync.
+
+- **API:** claim responses have a new read-only field, `payout_details`:
+  `{reimbursedamount, percentagereimbursed, paymentdate}`. It's filled in
+  only when the logged-in user is the member who owns the claim and the claim
+  has a payout. Otherwise it's `null`: Pending claims, adjusters (who use
+  `/api/payouts/`), and any claim not owned by the requester. The bank account
+  isn't included. `/api/payouts/` is still adjuster-only.
+- **Why the check is in the serializer:** a member's claim list is already
+  limited to their own claims. The serializer checks ownership again, so a
+  future endpoint can't leak someone else's payout by mistake.
+- **Performance:** members' claim queries join the payout
+  (`select_related`), so there's no extra query per row. The
+  file/approve/reject responses now pass the request to the serializer too.
+- **Frontend:** the first tile is back to **"Reimbursed this year"**. It adds
+  up `reimbursedamount` for approved claims paid this year (by `paymentdate`,
+  falling back to the submission year), with the submitted total as the
+  caption. Approved claims show "$X reimbursed" under the amount.
+- **Verified:**
+  - API as `siddharth`: claim 8001 has `payout_details` with 240.00, 80.00
+    and 2026-03-10. Brian's claim 8002 is still a 404, and `/api/payouts/` is
+    still 403.
+  - API as `amrita`: `payout_details` is `null` on every claim.
+  - Serializer-level checks: serializing 8002 with Siddharth as the
+    requester gives `null`, and the member list makes one joined payout
+    query.
+  - The approve response still works. The database was reset with `seed.sql`
+    afterwards.
+  - Browser: the tile reads "$240.00" and claim 8001 shows "$240.00
+    reimbursed". Simulated data with several payouts confirmed that only
+    this year's payouts count and that the cents add up exactly.
+- **README:** the Claim resource section documents `payout_details`.
+
 ## 2026-12-06 - Member "My claims" screen
 
 `/member/claims` is now the real screen, replacing the stub.

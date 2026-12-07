@@ -24,6 +24,7 @@ inspectdb maps to IntegerField; they are exposed here as true/false.
 from rest_framework import serializers
 
 from . import models
+from .permissions import MEMBER, get_role
 
 
 def fk(attname):
@@ -94,17 +95,46 @@ class PayoutSerializer(serializers.ModelSerializer):
         fields = ['paymentid', 'reimbursedamount', 'percentagereimbursed', 'paymentdate', 'bank_account']
 
 
+class OwnPayoutSerializer(serializers.ModelSerializer):
+    """The parts of a payout a member may see about their own claim.
+
+    Deliberately omits the bank account: the member doesn't need it here.
+    """
+    class Meta:
+        model = models.Payout
+        fields = ['reimbursedamount', 'percentagereimbursed', 'paymentdate']
+        read_only_fields = fields
+
+
 class ClaimSerializer(serializers.ModelSerializer):
     payout = fk('paymentid_id')            # null while the claim is Pending
     provider = fk('providerid_id')
     policy = fk('policyid_id')
     adjuster = fk('employeeid_id')
     policyholder = fk('certificateid_id')
+    # {reimbursedamount, percentagereimbursed, paymentdate} for the member who
+    # owns the claim, once it has a payout; null otherwise (including for
+    # adjusters, who use /api/payouts/). Needs the request in the context.
+    payout_details = serializers.SerializerMethodField()
 
     class Meta:
         model = models.Claim
         fields = ['claimid', 'submissiondate', 'servicedate', 'claimstatus', 'submittedtotal',
-                  'claimantname', 'payout', 'provider', 'policy', 'adjuster', 'policyholder']
+                  'claimantname', 'payout', 'payout_details', 'provider', 'policy', 'adjuster',
+                  'policyholder']
+
+    def get_payout_details(self, claim):
+        if claim.paymentid_id is None:
+            return None
+        request = self.context.get('request')
+        if request is None:
+            return None
+        role = get_role(request)
+        # Ownership is checked here even though members' querysets are already
+        # limited to their own claims, so a future endpoint can't leak payouts.
+        if role.name != MEMBER or claim.certificateid_id != role.certificate_id:
+            return None
+        return OwnPayoutSerializer(claim.paymentid).data
 
 
 # ---------------------------------------------------------------------------
