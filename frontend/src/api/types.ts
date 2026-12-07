@@ -93,7 +93,10 @@ export interface BankAccount {
   policyholder: number
 }
 
-/** POST /api/claims/file/ body */
+/**
+ * POST /api/claims/file/ body. No adjuster: the API assigns the least-loaded
+ * one and rejects the request (400) if you send one.
+ */
 export interface FileClaimInput {
   claim_id: number
   service_date: string
@@ -101,7 +104,6 @@ export interface FileClaimInput {
   claimant_name: string
   policy: number
   provider: number
-  adjuster: number
   receipt?: string
 }
 

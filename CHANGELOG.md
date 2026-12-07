@@ -5,6 +5,35 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-06 - The API assigns the adjuster when a claim is filed
+
+Members no longer send `adjuster` when filing, and can't choose one. API and
+docs change only: no schema change, and `sp_FileClaim` is unchanged.
+
+- **What the endpoint does now:** `POST /api/claims/file/` picks the adjuster
+  itself before calling `sp_FileClaim`. It chooses the adjuster with the
+  fewest Pending claims, using one raw SQL query over `Adjuster` LEFT JOIN
+  `Claim` (`procedures.SQL_PICK_ADJUSTER`). Because of the LEFT JOIN,
+  adjusters with no claims count as 0, so it still works when nobody has
+  claims yet. Ties go to the lower EmployeeID. If there are no adjusters at
+  all, the endpoint returns 503 `no_adjuster_available`.
+- **Sending `adjuster` is now an error.** It returns 400 instead of being
+  silently ignored, so no client thinks it picked the adjuster. Members still
+  get 403 on `/api/adjusters/`.
+- **Concurrency:** the pick isn't locked. Two claims filed at the same moment
+  can land on the same adjuster, which only unbalances the load by one claim.
+- **Docs and types:** the README's file-claim body and field table no longer
+  list `adjuster`, and the errors table now includes 503. The frontend
+  `FileClaimInput` type no longer has `adjuster`.
+- **Verified against the live API** (as `siddharth`), with the seed data
+  starting at 5001 having 1 Pending claim and 5002 having 0:
+  - Filing 8004 assigned it to **5002**, and the record has EmployeeID 5002.
+  - Filing 8005 next (now tied 1-1) assigned it to **5001**.
+  - Sending an `adjuster` returned 400.
+  - The pick still returns an adjuster when there are no claims at all. This
+    was tested in a rolled-back transaction.
+  - The database was reset with `seed.sql` afterwards.
+
 ## 2026-12-06 - Members can see the payout on their own claims
 
 The earlier "My claims" entry noted that members couldn't see reimbursed

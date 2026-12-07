@@ -19,6 +19,22 @@ SQL_FILE_CLAIM = "CALL sp_FileClaim(%s, %s, %s, %s, %s, %s, %s, %s, %s)"
 SQL_APPROVE_CLAIM = "CALL sp_ApproveClaim(%s, %s, %s, %s, %s)"
 SQL_REJECT_CLAIM = "CALL sp_RejectClaim(%s)"
 
+# Adjuster for a new claim: the one with the fewest Pending claims right now.
+# LEFT JOIN keeps adjusters with no claims at all (count 0), so they are picked
+# first; ties go to the lowest EmployeeID (any tie-break is acceptable).
+# Not locked: two claims filed at the same instant may land on the same
+# adjuster, which only skews the balance by one.
+SQL_PICK_ADJUSTER = """
+    SELECT   a.EmployeeID
+    FROM     Adjuster a
+    LEFT JOIN Claim c
+           ON c.EmployeeID = a.EmployeeID
+          AND c.ClaimStatus = 'Pending'
+    GROUP BY a.EmployeeID
+    ORDER BY COUNT(c.ClaimID) ASC, a.EmployeeID ASC
+    LIMIT 1
+"""
+
 # ---------------------------------------------------------------------------
 # MySQL error number -> (HTTP status, error code)
 # ---------------------------------------------------------------------------
@@ -102,7 +118,19 @@ def _mysql_error(exc):
 # One function per procedure. No app-layer pre-checks: the procedures
 # validate the claim themselves (locked, inside their transaction).
 # ---------------------------------------------------------------------------
+def pick_adjuster():
+    """EmployeeID of the least-loaded adjuster (fewest Pending claims)."""
+    with connection.cursor() as cursor:
+        cursor.execute(SQL_PICK_ADJUSTER)
+        row = cursor.fetchone()
+    if row is None:
+        raise ProcedureError(503, 'no_adjuster_available',
+                             'No adjuster is available to review this claim. Please try again later.')
+    return row[0]
+
+
 def file_claim(d):
+    """Files a claim; ``d['adjuster']`` must already be set (see pick_adjuster)."""
     run_write(SQL_FILE_CLAIM, [
         d['claim_id'], d['service_date'], d['submitted_total'], d['claimant_name'],
         d['provider'], d['policy'], d['adjuster'], d['policyholder'], d.get('receipt'),

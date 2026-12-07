@@ -313,7 +313,7 @@ Authorization: Token <member token>
 
 {"claim_id": 8004, "service_date": "2026-11-28", "submitted_total": "120.00",
  "claimant_name": "Siddharth Engineer", "policy": 3001, "provider": 6001,
- "adjuster": 5001, "receipt": "RCPT-9004"}
+ "receipt": "RCPT-9004"}
 ```
 
 | Field | Required | Notes |
@@ -324,12 +324,18 @@ Authorization: Token <member token>
 | `claimant_name` | yes | ≤ 100 chars. Can be a beneficiary's name. |
 | `policy` | yes | Must be **the member's own** policy. |
 | `provider` | yes | Must **serve that policy**. |
-| `adjuster` | yes | EmployeeID to assign (5001 or 5002 in the seed data). |
 | `receipt` | no | ≤ 255 chars |
 | `policyholder` | no | Filled in from the login. Sending a different one returns 403. |
 
+**Don't send `adjuster`.** The API assigns the claim itself: it picks the
+adjuster with the fewest Pending claims right now (ties go to the lower
+EmployeeID), then calls `sp_FileClaim`. Sending an `adjuster` returns 400.
+Members never see or choose adjusters, and `/api/adjusters/` stays
+adjuster-only.
+
 The response is **201** with the new claim (`"claimstatus": "Pending"`,
-`"payout": null`, `submissiondate` = today).
+`"payout": null`, `submissiondate` = today). The `adjuster` field shows who
+it was assigned to.
 
 ### Approve a claim (adjuster)
 
@@ -430,6 +436,7 @@ Validation errors on request bodies list each bad field:
 | 405 | `{"detail": ...}` | Method not allowed |
 | 409 | `claim_not_pending` | Approve/reject on a claim that isn't Pending |
 | 409 | `duplicate_key` | That `claim_id` / `payment_id` is already taken: fetch a new one |
+| 503 | `no_adjuster_available` | Filing a claim when the database has no adjusters at all |
 | 422 | `business_rule_violation` | A database trigger refused the change (not reachable via current endpoints) |
 
 ---

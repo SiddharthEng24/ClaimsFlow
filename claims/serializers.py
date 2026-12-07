@@ -149,11 +149,20 @@ class FileClaimInputSerializer(serializers.Serializer):
     claimant_name = serializers.CharField(max_length=100)
     provider = serializers.IntegerField()
     policy = serializers.IntegerField()
-    adjuster = serializers.IntegerField()
+    # No `adjuster`: the API assigns the least-loaded adjuster itself
+    # (procedures.pick_adjuster). Sending one is rejected, see validate().
     # Optional: the API fills in the logged-in member's own CertificateID and
     # rejects (403) any other value.
     policyholder = serializers.IntegerField(required=False)
     receipt = serializers.CharField(max_length=255, required=False, allow_null=True)
+
+    def validate(self, attrs):
+        # DRF would silently drop an unknown field; refuse it instead so no
+        # client believes it chose the adjuster.
+        if 'adjuster' in self.initial_data:
+            raise serializers.ValidationError(
+                {'adjuster': ['Adjusters are assigned automatically; do not send one.']})
+        return attrs
 
 
 class ApproveClaimInputSerializer(serializers.Serializer):

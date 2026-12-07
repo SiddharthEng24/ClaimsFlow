@@ -207,6 +207,10 @@ class ClaimViewSet(viewsets.ReadOnlyModelViewSet):
         if data.get('policyholder') not in (None, own):
             raise PermissionDenied('Members can only file claims for themselves.')
         data['policyholder'] = own
+        try:
+            data['adjuster'] = procedures.pick_adjuster()
+        except procedures.ProcedureError as err:
+            return Response(err.as_response_data(), status=err.status)
         return self._run(procedures.file_claim, data, claim_id=data['claim_id'], created=True)
 
     @action(detail=True, methods=['post'])
