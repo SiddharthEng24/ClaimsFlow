@@ -180,10 +180,10 @@ All paths start with `http://127.0.0.1:8000`. "Read" means GET list
 | POST | `/api/auth/token/` | ✅ | ✅ | No token needed. See [above](#authentication-token-flow). |
 | GET | `/api/me/` | ✅ | ✅ | The caller's role and IDs. See [Who am I](#who-am-i-apime). |
 | GET | `/api/next-ids/` | ✅ | ✅ | Next free `claim_id` / `payment_id`. See [Next-ID helper](#next-id-helper). |
-| GET | `/api/claims/`, `/api/claims/{id}/` | ✅ **own claims only** | ✅ all | A member asking for someone else's claim gets 404. |
+| GET | `/api/claims/`, `/api/claims/{id}/` | ✅ **own claims only** | ✅ **assigned claims only** | Asking for a claim outside your scope gets 404. An adjuster's claims are the ones whose `employeeid` is theirs. |
 | POST | `/api/claims/file/` | ✅ | ❌ 403 | Files a claim as the logged-in member. |
-| POST | `/api/claims/{id}/approve/` | ❌ 403 | ✅ | Creates the payout and sets status `Approved`. |
-| POST | `/api/claims/{id}/reject/` | ❌ 403 | ✅ | Sets status `Rejected`. No body. |
+| POST | `/api/claims/{id}/approve/` | ❌ 403 | ✅ assigned only | Creates the payout and sets status `Approved`. Another adjuster's claim gets 403 `claim_not_assigned`. |
+| POST | `/api/claims/{id}/reject/` | ❌ 403 | ✅ assigned only | Sets status `Rejected`. No body. Another adjuster's claim gets 403 `claim_not_assigned`. |
 | GET | `/api/policies/`, `/api/policies/{id}/` | ✅ | ✅ | All policies (members see everyone's: filter by `policyholder`). |
 | GET | `/api/benefits/`, `/api/benefits/{id}/` | ✅ | ✅ | |
 | GET | `/api/providers/`, `/api/providers/{id}/` | ✅ | ✅ | |
@@ -431,7 +431,8 @@ Validation errors on request bodies list each bad field:
 | 401 | `{"detail": ...}` | No token, or an invalid token |
 | 403 | `{"detail": ...}` | Wrong role for this endpoint |
 | 403 | `policy_not_owned` | A member filing on a policy that isn't theirs |
-| 404 | `{"detail": ...}` | No such record, or a member asking for someone else's claim |
+| 403 | `claim_not_assigned` | An adjuster approving/rejecting a claim assigned to another adjuster |
+| 404 | `{"detail": ...}` | No such record, or a claim outside your scope (another member's, or not assigned to you) |
 | 404 | `claim_not_found` | Approve/reject on a claim that doesn't exist |
 | 405 | `{"detail": ...}` | Method not allowed |
 | 409 | `claim_not_pending` | Approve/reject on a claim that isn't Pending |

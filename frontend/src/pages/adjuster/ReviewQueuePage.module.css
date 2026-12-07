@@ -1,0 +1,362 @@
+.page {
+  max-width: 1120px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* ---------- Header ---------- */
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.sub {
+  color: var(--muted);
+  margin-top: var(--space-1);
+}
+
+/* ---------- Success notice ---------- */
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: var(--radius-card);
+  padding: var(--space-3) var(--space-4);
+}
+
+.noticeClose {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.noticeClose:hover {
+  background: rgba(15, 91, 87, 0.08);
+}
+
+/* ---------- Two-panel layout ---------- */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* ---------- Claim list ---------- */
+
+.list {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card-lg);
+  overflow: hidden;
+}
+
+.list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list li + li {
+  border-top: 1px solid var(--line-soft);
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--paper);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.rowActive,
+.rowActive:hover {
+  background: var(--accent-tint);
+  border-left-color: var(--accent);
+}
+
+.rowTop,
+.rowBottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.rowId {
+  font-weight: 600;
+}
+
+.rowActive .rowId {
+  color: var(--accent);
+}
+
+.rowAmount {
+  font-weight: 600;
+}
+
+.rowName {
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowDate {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.rowStatus {
+  margin-top: var(--space-1);
+}
+
+/* ---------- Review panel ---------- */
+
+.panelWrap {
+  min-width: 0;
+  scroll-margin-top: var(--space-4);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.panelHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.panelHead h2 {
+  margin-top: 2px;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+.amount {
+  font-weight: 600;
+  font-size: var(--text-h3);
+}
+
+.receipt {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  font-size: var(--text-small);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.section {
+  border-top: 1px solid var(--line-soft);
+  padding-top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sectionTitle {
+  font-size: var(--text-h3);
+}
+
+.decided {
+  border-top: 1px solid var(--line-soft);
+  padding-top: var(--space-4);
+  color: var(--muted);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.wideField {
+  grid-column: 1 / -1;
+}
+
+.formError {
+  color: var(--status-rejected-fg);
+  background: var(--status-rejected-bg);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-small);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.rejectButton.rejectButton,
+.rejectButton.rejectButton:hover {
+  color: var(--status-rejected-fg);
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--status-rejected-bg);
+  color: var(--status-rejected-fg);
+  border-radius: var(--radius-card);
+  padding: var(--space-3) var(--space-4);
+}
+
+.danger.danger,
+.danger.danger:hover {
+  background: var(--status-rejected-fg);
+  border-color: var(--status-rejected-fg);
+  color: #ffffff;
+}
+
+/* ---------- Loading / empty / error ---------- */
+
+.stateCard {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card-lg);
+  padding: var(--space-7) var(--space-5);
+  text-align: center;
+}
+
+.stateTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-heading);
+  font-size: var(--text-h3);
+}
+
+.stateBody {
+  color: var(--muted);
+  margin: var(--space-2) auto var(--space-4);
+  max-width: 44ch;
+}
+
+.stateBody:last-child {
+  margin-bottom: 0;
+}
+
+.skeletonRow {
+  height: 64px;
+  margin: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--line-soft);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.skeletonPanel {
+  min-height: 360px;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeletonRow,
+  .skeletonPanel {
+    animation: none;
+  }
+}
+
+/* ---------- Narrow: panels stack, list first ---------- */
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .panel {
+    padding: var(--space-4);
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .actions > * {
+    flex: 1;
+  }
+}

@@ -12,7 +12,7 @@ export const queryKeys = {
   benefits: ['benefits'] as const,
 }
 
-/** GET /api/claims/: a member gets only their own claims. */
+/** GET /api/claims/: a member gets their own claims, an adjuster the claims assigned to them. */
 export function useClaims() {
   return useQuery({ queryKey: queryKeys.claims, queryFn: claimsApi.list })
 }

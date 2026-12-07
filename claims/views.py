@@ -7,9 +7,9 @@ stored procedures through a raw cursor in claims/procedures.py, never the ORM.
 Access (all endpoints require login; roles come from claims/permissions.py):
 
     policies, benefits, providers       any logged-in user
-    claims  list / retrieve             member: own claims only; adjuster: all
+    claims  list / retrieve             member: own claims; adjuster: assigned claims
     claims  file                        member only, always as themselves
-    claims  approve / reject            adjuster only
+    claims  approve / reject            adjuster only, and only on claims assigned to them
     endusers, policyholders, adjusters,
     payouts, claim-documents            adjuster only
     next-ids                            member or adjuster
@@ -24,7 +24,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import models, procedures, serializers
-from .permissions import MEMBER, IsAdjuster, IsMember, IsMemberOrAdjuster, get_role
+from .permissions import ADJUSTER, MEMBER, IsAdjuster, IsMember, IsMemberOrAdjuster, get_role
 
 
 # --- Reference data: readable by any logged-in user ------------------------
@@ -181,7 +181,25 @@ class ClaimViewSet(viewsets.ReadOnlyModelViewSet):
             # Members only ever see their own claims; anyone else's is a 404.
             # Join the payout so payout_details costs no extra query per row.
             qs = qs.filter(certificateid_id=role.certificate_id).select_related('paymentid')
+        elif role.name == ADJUSTER:
+            # Adjusters only see the claims assigned to them (Claim.EmployeeID).
+            qs = qs.filter(employeeid_id=role.employee_id)
         return qs
+
+    def _not_assigned(self, claim_id):
+        """403 response if the claim exists but belongs to another adjuster, else None.
+
+        A missing claim is left to the procedure, which answers 404 claim_not_found.
+        Checked before the CALL, outside its transaction: safe because nothing in
+        the API reassigns a claim once filed.
+        """
+        employee_id = (models.Claim.objects.filter(pk=claim_id)
+                       .values_list('employeeid_id', flat=True).first())
+        if employee_id is None or employee_id == get_role(self.request).employee_id:
+            return None
+        return Response({'error': 'claim_not_assigned',
+                         'message': f'Claim {claim_id} is assigned to another adjuster.'},
+                        status=status.HTTP_403_FORBIDDEN)
 
     def get_serializer_class(self):
         # Lets the browsable API show the right input form for each action.
@@ -216,12 +234,16 @@ class ClaimViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def approve(self, request, pk=None):
         claim_id = int(pk)
+        if (refused := self._not_assigned(claim_id)) is not None:
+            return refused
         data = self._validated(serializers.ApproveClaimInputSerializer, request)
         return self._run(procedures.approve_claim, claim_id, data, claim_id=claim_id)
 
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
         claim_id = int(pk)
+        if (refused := self._not_assigned(claim_id)) is not None:
+            return refused
         return self._run(procedures.reject_claim, claim_id, claim_id=claim_id)
 
     @staticmethod

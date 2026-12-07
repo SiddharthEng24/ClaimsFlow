@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import { Link, type LinkProps } from 'react-router-dom'
 import styles from './Button.module.css'
 
@@ -9,6 +9,8 @@ const cls = (variant: Variant, extra?: string) =>
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant
+  /** React 19 passes ref as a plain prop; it reaches the <button> via ...rest. */
+  ref?: Ref<HTMLButtonElement>
 }
 
 export function Button({ variant = 'primary', className, type = 'button', ...rest }: ButtonProps) {

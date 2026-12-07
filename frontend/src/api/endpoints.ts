@@ -8,9 +8,11 @@ import type {
   BankAccount,
   Benefit,
   Claim,
+  ClaimDocument,
   FileClaimInput,
   Me,
   NextIds,
+  Payout,
   Policy,
   Provider,
   TokenResponse,
@@ -38,4 +40,8 @@ export const referenceApi = {
   benefits: () => api.get<Benefit[]>('/api/benefits/'),
   bankAccountsForClaim: (claimId: number) =>
     api.get<BankAccount[]>('/api/bank-accounts/', { params: { claim: claimId } }),
+  /** Adjuster only. 404 when the claim has no document row. */
+  claimDocument: (claimId: number) => api.get<ClaimDocument>(`/api/claim-documents/${claimId}/`),
+  /** Adjuster only. */
+  payout: (paymentId: number) => api.get<Payout>(`/api/payouts/${paymentId}/`),
 }

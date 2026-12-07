@@ -5,6 +5,80 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-06 - Adjusters only see and decide their assigned claims; "Review queue" screen
+
+**Backend (`claims/views.py`), no schema change.**
+- `GET /api/claims/` and `/api/claims/{id}/` for an adjuster now return only
+  claims whose `Claim.EmployeeID` is that adjuster. Before this they returned
+  every claim. Another adjuster's claim gives 404, the same as a member asking
+  for someone else's claim.
+- `POST /api/claims/{id}/approve/` and `/reject/` now refuse a claim assigned
+  to another adjuster with **403 `claim_not_assigned`**. This check runs before
+  the procedure `CALL`. A claim that doesn't exist still reaches the procedure,
+  which returns 404 `claim_not_found`. The check sits outside the procedure's
+  transaction. That's safe because nothing in the API reassigns a claim once
+  it's filed.
+- README: the endpoint table and the error table are updated to match.
+- Checked with curl as amrita (employee 5001):
+  - the list returns 8001 and 8003 only
+  - GET 8002 → 404
+  - approve or reject 8002 → 403
+  - approve 9999 → 404
+  - approve 8001 → 409 `claim_not_pending`
+- **Not scoped yet:** `/api/bank-accounts/`, `/api/claim-documents/` and
+  `/api/payouts/` are still open to every adjuster. They're adjuster-only
+  but not limited to assigned claims.
+- **To revert:** drop the `ADJUSTER` branch in `ClaimViewSet.get_queryset` and
+  the `_not_assigned` checks.
+
+**Frontend: `/adjuster/queue` replaces the stub.**
+- **Header:** the pending count, plus filter pills Pending (the default),
+  Approved and All assigned. Each pill shows a count. The filter and the
+  selected claim are kept in the URL (`?status=&claim=`).
+- **Left:** a list of the adjuster's claims. Each row is a button showing the
+  ID, claimant, submitted amount and submission date. The selected row is
+  highlighted and marked `aria-current`.
+- **Right, the claim:** claimant, provider name, policy name, submitted
+  amount, service date and the receipt.
+  - Names come from the cached reference lists.
+  - The receipt comes from `/api/claim-documents/{id}/`. It is a reference
+    string (e.g. `RCPT-9003`), not a link, because the API stores no files.
+- **Right, the decision form:**
+  - **Coverage (%):** pre-filled when the policy has exactly one benefit. The
+    policy's benefits are listed as a hint.
+  - **Reimburse ($):** recalculated from coverage in integer units. It can't
+    exceed the submitted amount.
+  - **Pay to:** filled from `/api/bank-accounts/?claim={id}`. It's chosen
+    automatically when there's only one account.
+  - **Approved claims** show their payout (`/api/payouts/{id}/`) instead of
+    the form.
+- **Approve:** calls `GET /api/next-ids/` for `payment_id`, then `POST
+  approve`. If that returns `duplicate_key`, it fetches a new ID and retries
+  once.
+- **Reject:** asks for an inline confirmation first. Focus moves to "Yes,
+  reject".
+- **Errors** appear inline:
+  - `claim_not_pending`, `claim_not_assigned` and `claim_not_found` also
+    refresh the queue.
+  - `invalid_reference` is shown on the Pay to field.
+  - Check-constraint and field errors are shown too.
+- **On success:** a notice appears, the selection moves to the next claim,
+  and the claims query is invalidated.
+- **States:** loading skeleton, error with a retry button, and an empty state
+  for each filter ("No pending claims"). The two panels stack below 900px.
+- `Button` now accepts a `ref`. The unused `PageStub` / `stubs.tsx` are
+  removed.
+- **Tested in headless Chrome as amrita**, resetting `seed.sql` after each run:
+  - **Approve 8003:** it pre-fills 90.00% / $81.00 / account 2003. A simulated
+    409 shows inline. The real approve creates payout 7003 ($81.00, 90.00%,
+    account 2003), confirmed in the DB. The queue then shows "No pending
+    claims".
+  - **Reject 8003:** Cancel makes no API call. Confirming sets the claim to
+    Rejected.
+  - **Phone width (390px):** no horizontal overflow, and the panels stack.
+- **Design reference:** `frontend/design-reference/4-adjuster.png` isn't in
+  the repo. The layout follows the written spec and the tokens.
+
 ## 2026-12-06 - Member "File a claim" screen
 
 `/member/claims/new` is now a real form, replacing the stub. It's frontend

@@ -86,6 +86,16 @@ export interface Payout {
   bank_account: number
 }
 
+/** GET /api/claim-documents/{claim_id}/: reference strings, not file URLs. */
+export interface ClaimDocument {
+  claim: number
+  healthcard: string | null
+  testresults: string | null
+  receipt: string | null
+  diagnosisreport: string | null
+  prescription: string | null
+}
+
 export interface BankAccount {
   accountid: number
   institutionnumber: string
