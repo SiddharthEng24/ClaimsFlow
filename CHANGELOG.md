@@ -5,6 +5,47 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-06 - Frontend skeleton (Vite + React + TypeScript)
+
+The React frontend now lives in `frontend/`. This stage builds the
+foundations only; the real screens come next. See `frontend/CLAUDE.md` for
+the stack and the design tokens.
+
+- **Scaffold:** Vite 8, React 19, TypeScript, plus `react-router-dom` 7 and
+  `@tanstack/react-query` 5. No component library and no axios, as
+  `frontend/CLAUDE.md` requires.
+- **Config:** `frontend/.env` sets `VITE_API_URL=http://localhost:8000`. It is
+  git-ignored along with `node_modules`; copy `frontend/.env.example` to make
+  your own.
+- **Design tokens:** `src/styles/tokens.css` holds every color, radius, type
+  size and spacing value from `frontend/CLAUDE.md` as CSS variables. It also
+  adds the `.label` and `.num` (tabular numbers) helper classes. Fraunces and
+  IBM Plex Sans load from Google Fonts in `index.html`.
+- **API client:** `src/api/client.ts` wraps fetch. It sends
+  `Authorization: Token <key>` and turns all of the backend's error shapes
+  (`{detail}`, `{error, message}`, `{field: [msgs]}`) into one `ApiError`
+  with `status`, `code`, `message` and `fieldErrors`. A 401 on a request that
+  carried the token logs the user out. `src/api/types.ts` and
+  `src/api/endpoints.ts` type every endpoint in the README.
+- **Auth:** `AuthProvider` keeps the token in `localStorage`. Login posts to
+  `/api/auth/token/`, then loads `/api/me/`. Logout forgets the token and
+  clears cached data, because the API has no logout endpoint.
+- **Routing:** `/login`, `/member/claims`, `/member/claims/new`,
+  `/adjuster/queue` and `/no-access`. Signed-out users go to `/login`. Each
+  role can only open its own area, and a login with `role: null` sees the
+  no-access screen.
+- **Shell:** `AppShell` has a light sidebar for members and a dark one
+  (`--nav-dark`) for adjusters. The sidebar stacks above the content at phone
+  width. `StatusPill` shows Pending, Approved, Rejected and Closed in their
+  token colors. The three screens are stubs.
+- **Verified:** `npm run build` (type-check plus build) and `npm run lint`
+  are clean. A headless-Chrome run against the live API passed 22 checks:
+  login with `siddharth` and `amrita`, a wrong password, role redirects,
+  role-null no-access, reload, logout, a stale token, and phone layout.
+- **Note:** `--faint` (#8A938F) on white is about 3.2:1 contrast, below the
+  4.5:1 target in `frontend/CLAUDE.md`. Labels use it as specified; it needs
+  a decision before the screens are built.
+
 ## 2026-12-02 - Ignore local Claude Code settings
 
 - Added `.claude/settings.local.json` to `.gitignore`. It is a per-user file

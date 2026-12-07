@@ -1,0 +1,206 @@
+/*
+ * Two sidebar variants share one layout; each sets the colors below.
+ *   .light  member:   white surface, hairline border, teal-tint active item
+ *   .dark   adjuster: --nav-dark background, --nav-dark-active active item
+ */
+.light {
+  --sb-bg: var(--surface);
+  --sb-border: var(--line);
+  --sb-text: var(--ink);
+  --sb-muted: var(--muted);
+  --sb-brand: var(--accent);
+  --sb-hover: var(--paper);
+  --sb-active-bg: var(--accent-tint);
+  --sb-active-text: var(--accent);
+  --sb-divider: var(--line-soft);
+  --sb-button-border: var(--line);
+}
+
+.dark {
+  --sb-bg: var(--nav-dark);
+  --sb-border: var(--nav-dark);
+  --sb-text: #ffffff;
+  --sb-muted: rgba(255, 255, 255, 0.72);
+  --sb-brand: #ffffff;
+  --sb-hover: rgba(255, 255, 255, 0.06);
+  --sb-active-bg: var(--nav-dark-active);
+  --sb-active-text: #ffffff;
+  --sb-divider: rgba(255, 255, 255, 0.12);
+  --sb-button-border: rgba(255, 255, 255, 0.24);
+}
+
+.shell {
+  display: flex;
+  min-height: 100%;
+}
+
+.sidebar {
+  flex: 0 0 var(--sidebar-width);
+  width: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-4);
+  background: var(--sb-bg);
+  border-right: 1px solid var(--sb-border);
+  color: var(--sb-text);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.brandRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--space-2);
+}
+
+.brand {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-heading);
+  font-size: 22px;
+  color: var(--sb-brand);
+  line-height: 1.2;
+}
+
+.area {
+  font-size: var(--text-label);
+  text-transform: uppercase;
+  letter-spacing: var(--label-tracking);
+  color: var(--sb-muted);
+  font-weight: 500;
+}
+
+.nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navLink {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--sb-text);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.navLink:hover {
+  background: var(--sb-hover);
+  color: var(--sb-text);
+}
+
+.active,
+.active:hover {
+  background: var(--sb-active-bg);
+  color: var(--sb-active-text);
+}
+
+.account {
+  margin-top: auto;
+  padding: var(--space-4) var(--space-2) 0;
+  border-top: 1px solid var(--sb-divider);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 500;
+}
+
+.email {
+  font-size: var(--text-small);
+  color: var(--sb-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logout {
+  align-self: flex-start;
+  background: transparent;
+  color: var(--sb-text);
+  border: 1px solid var(--sb-button-border);
+  border-radius: var(--radius-control);
+  padding: 6px var(--space-3);
+  font-size: var(--text-small);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.logout:hover {
+  background: var(--sb-hover);
+}
+
+.dark :focus-visible {
+  outline-color: #ffffff;
+}
+
+.content {
+  flex: 1;
+  min-width: 0; /* lets wide tables scroll inside instead of stretching the page */
+  padding: var(--space-6) var(--space-6) var(--space-8);
+}
+
+/* ---------- Phone / narrow: sidebar stacks above content ---------- */
+@media (max-width: 768px) {
+  .shell {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    position: static;
+    width: 100%;
+    flex: none;
+    height: auto;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-right: none;
+    border-bottom: 1px solid var(--sb-border);
+  }
+
+  .brandRow {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-3);
+  }
+
+  .nav ul {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: var(--space-1);
+  }
+
+  .navLink {
+    white-space: nowrap;
+  }
+
+  .account {
+    margin-top: 0;
+    padding-top: var(--space-3);
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logout {
+    align-self: center;
+    flex-shrink: 0;
+  }
+
+  .content {
+    padding: var(--space-5) var(--space-4) var(--space-6);
+  }
+}

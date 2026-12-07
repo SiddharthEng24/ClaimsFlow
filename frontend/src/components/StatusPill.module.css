@@ -1,0 +1,40 @@
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* Small leading dot in the text color */
+.pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pending {
+  color: var(--status-pending-fg);
+  background: var(--status-pending-bg);
+}
+
+.approved {
+  color: var(--status-approved-fg);
+  background: var(--status-approved-bg);
+}
+
+.rejected {
+  color: var(--status-rejected-fg);
+  background: var(--status-rejected-bg);
+}
+
+.neutral {
+  color: var(--status-neutral-fg);
+  background: var(--status-neutral-bg);
+}

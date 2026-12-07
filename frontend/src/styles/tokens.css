@@ -1,0 +1,167 @@
+/*
+ * Claimsflow design tokens. Values come from frontend/CLAUDE.md and match
+ * the approved drafts: change them here, not in components.
+ * Fonts (Fraunces, IBM Plex Sans) are loaded from Google Fonts in index.html.
+ */
+:root {
+  /* Type */
+  --font-heading: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --weight-heading: 500;
+
+  --text-h1: 30px;
+  --text-h2: 21px;
+  --text-h3: 18px;
+  --text-body: 14px;
+  --text-small: 13px;
+  --text-label: 11px;
+  --label-tracking: 0.07em;
+
+  /* Surfaces and ink */
+  --paper: #f6f4ef;
+  --surface: #ffffff;
+  --ink: #1c2b2d;
+  --muted: #566160;
+  --faint: #8a938f;
+  --line: #e4e0d7;
+  --line-soft: #efebe2;
+
+  /* Accent (teal) */
+  --accent: #0f5b57;
+  --accent-hover: #0c4a47;
+  --accent-tint: #e7f0ee;
+
+  /* Adjuster dark sidebar */
+  --nav-dark: #13302e;
+  --nav-dark-active: #1f4541;
+
+  /* Status pills: text on background */
+  --status-pending-fg: #92500a;
+  --status-pending-bg: #f6e8d1;
+  --status-approved-fg: #15603e;
+  --status-approved-bg: #e0eee5;
+  --status-rejected-fg: #8f2e27;
+  --status-rejected-bg: #f3e2df;
+  --status-neutral-fg: #4b5563;
+  --status-neutral-bg: #eae7e0;
+
+  /* Shape */
+  --radius-control: 9px; /* inputs, buttons */
+  --radius-card: 14px;
+  --radius-card-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Spacing (8px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+
+  /* Layout */
+  --sidebar-width: 240px;
+  --mobile-breakpoint: 768px; /* reference only: media queries can't read vars */
+}
+
+/* ---------- Base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-heading);
+  color: var(--ink);
+  margin: 0;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: var(--text-h1);
+}
+
+h2 {
+  font-size: var(--text-h2);
+}
+
+h3 {
+  font-size: var(--text-h3);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+a:hover {
+  color: var(--accent-hover);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Shared utilities ---------- */
+
+/* Uppercase field/column labels */
+.label {
+  font-size: var(--text-label);
+  text-transform: uppercase;
+  letter-spacing: var(--label-tracking);
+  color: var(--faint);
+  font-weight: 500;
+}
+
+/* Money, IDs, any column of numbers */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Visually hidden but read by screen readers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
