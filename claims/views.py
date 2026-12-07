@@ -10,16 +10,17 @@ Access (all endpoints require login; roles come from claims/permissions.py):
     claims  list / retrieve             member: own claims; adjuster: assigned claims
     claims  file                        member only, always as themselves
     claims  approve / reject            adjuster only, and only on claims assigned to them
-    endusers, policyholders, adjusters,
-    payouts, claim-documents            adjuster only
+    endusers, policyholders, adjusters  adjuster only
+    payouts, claim-documents,
+    bank-accounts                       adjuster only, and only rows tied to a
+                                        claim assigned to them (see below)
     next-ids                            member or adjuster
     me                                  any logged-in user (own identity only)
-    bank-accounts                       adjuster only (?policyholder= / ?claim=)
 """
 from django.db import connection
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -65,37 +66,62 @@ class AdjusterViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAdjuster]
 
 
+def _assigned_claims(request):
+    """Claims assigned to the requesting adjuster (Claim.EmployeeID)."""
+    return models.Claim.objects.filter(employeeid_id=get_role(request).employee_id)
+
+
 class PayoutViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = models.Payout.objects.order_by('paymentid')
+    """Payouts of claims assigned to the requesting adjuster (via Claim.PaymentID)."""
     serializer_class = serializers.PayoutSerializer
     permission_classes = [IsAdjuster]
 
+    def get_queryset(self):
+        paid = _assigned_claims(self.request).filter(paymentid__isnull=False)
+        return models.Payout.objects.filter(
+            paymentid__in=paid.values('paymentid')).order_by('paymentid')
+
 
 class ClaimDocumentViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = models.Claimdocument.objects.order_by('claimid')
+    """Documents of claims assigned to the requesting adjuster."""
     serializer_class = serializers.ClaimDocumentSerializer
     permission_classes = [IsAdjuster]
+
+    def get_queryset(self):
+        return models.Claimdocument.objects.filter(
+            claimid__in=_assigned_claims(self.request).values('claimid')).order_by('claimid')
 
 
 class BankAccountViewSet(viewsets.ReadOnlyModelViewSet):
     """Bank accounts, for filling `bank_account` when approving a claim.
 
-    GET /api/bank-accounts/                    all accounts
-    GET /api/bank-accounts/?policyholder=1003  accounts of that policyholder
-    GET /api/bank-accounts/?claim=8003         accounts of that claim's policyholder
+    Only accounts of policyholders who have a claim assigned to the requesting
+    adjuster (an account is tied to a claim through the claim's policyholder).
+
+    GET /api/bank-accounts/                    those accounts
+    GET /api/bank-accounts/?policyholder=1003  ...of that policyholder
+    GET /api/bank-accounts/?claim=8003         accounts of that claim's policyholder;
+                                               404 if the claim isn't assigned to you
     Returns a list: the schema allows a policyholder more than one account.
     """
     serializer_class = serializers.BankAccountSerializer
     permission_classes = [IsAdjuster]
 
     def get_queryset(self):
-        qs = models.Bankaccount.objects.order_by('accountid')
+        assigned = _assigned_claims(self.request)
+        qs = models.Bankaccount.objects.filter(
+            certificateid__in=assigned.values('certificateid')).order_by('accountid')
         params = self.request.query_params
         if 'policyholder' in params:
             qs = qs.filter(certificateid_id=_int_param(params, 'policyholder'))
         if 'claim' in params:
             claim_id = _int_param(params, 'claim')
-            qs = qs.filter(certificateid__claim__claimid=claim_id)
+            # Same answer for "no such claim" and "someone else's claim", like
+            # GET /api/claims/{id}/: don't reveal claims outside your queue.
+            holder = assigned.filter(pk=claim_id).values_list('certificateid_id', flat=True).first()
+            if holder is None:
+                raise NotFound(f'No claim {claim_id} is assigned to you.')
+            qs = qs.filter(certificateid_id=holder)
         return qs
 
 

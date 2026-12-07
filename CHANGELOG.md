@@ -5,6 +5,51 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-06 - Payouts, claim documents and bank accounts are scoped to the adjuster's claims
+
+Follows the entry below. Those three adjuster-only endpoints were still open
+to every adjuster. Each now returns only rows tied to a claim assigned to the
+requesting adjuster (`Claim.EmployeeID`). The change is in `claims/views.py`
+only; there's no schema change.
+
+- **`/api/payouts/`:** only payouts referenced by an assigned claim's
+  `PaymentID`.
+- **`/api/claim-documents/`:** only documents of assigned claims.
+- **`/api/bank-accounts/`:** only accounts of policyholders who have an
+  assigned claim, since an account links to a claim through the claim's
+  policyholder.
+  - **Shared policyholders:** if a policyholder has claims with two
+    adjusters, both adjusters see that policyholder's accounts.
+  - **`?claim=` for a claim that isn't assigned to you, or doesn't exist:**
+    404 "No claim N is assigned to you." This is the same answer
+    `/api/claims/{id}/` gives, so it doesn't reveal claims outside your queue.
+    Before this change, such a request returned the accounts.
+- **Out-of-scope rows by ID:** asking for one by ID (e.g.
+  `/api/payouts/7002/`) gives 404. Members still get 403 on all three
+  endpoints.
+- **README:** the endpoint table and the 404 row are updated.
+- **Tested as amrita (5001), against the live API:**
+
+  | Request | Result |
+  |---|---|
+  | `bank-accounts/?claim=8003` | 200, account 2003 |
+  | `claim-documents/8003/` | 200, `RCPT-9003` |
+  | `bank-accounts/?claim=8002` | 404 |
+  | `claim-documents/8002/` | 404 |
+  | `bank-accounts/2002/` | 404 |
+  | `payouts/7002/` | 404 |
+  | `bank-accounts/?claim=9999` | 404 |
+  | `bank-accounts/?claim=abc` | 400 |
+
+  Her unfiltered lists are accounts 2001 and 2003, documents 8001 and 8003,
+  and payout 7001.
+- **Tested as adjuster 5002, with a temporary login (since deleted):** sees
+  only 8002, account 2002 and payout 7002. Claim 8003's account and document
+  give 404.
+- **To revert:** restore the previous `PayoutViewSet` /
+  `ClaimDocumentViewSet` querysets and drop the `_assigned_claims` filtering
+  in `BankAccountViewSet`.
+
 ## 2026-12-06 - Adjusters only see and decide their assigned claims; "Review queue" screen
 
 **Backend (`claims/views.py`), no schema change.**

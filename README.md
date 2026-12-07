@@ -187,9 +187,9 @@ All paths start with `http://127.0.0.1:8000`. "Read" means GET list
 | GET | `/api/policies/`, `/api/policies/{id}/` | ✅ | ✅ | All policies (members see everyone's: filter by `policyholder`). |
 | GET | `/api/benefits/`, `/api/benefits/{id}/` | ✅ | ✅ | |
 | GET | `/api/providers/`, `/api/providers/{id}/` | ✅ | ✅ | |
-| GET | `/api/payouts/`, `/api/payouts/{id}/` | ❌ 403 | ✅ | |
-| GET | `/api/bank-accounts/`, `/api/bank-accounts/{id}/` | ❌ 403 | ✅ | Filters: `?claim=8003` or `?policyholder=1003`. For the approve form. |
-| GET | `/api/claim-documents/`, `/api/claim-documents/{claim_id}/` | ❌ 403 | ✅ | |
+| GET | `/api/payouts/`, `/api/payouts/{id}/` | ❌ 403 | ✅ **assigned claims only** | Only payouts of claims assigned to you; any other gets 404. |
+| GET | `/api/bank-accounts/`, `/api/bank-accounts/{id}/` | ❌ 403 | ✅ **assigned claims only** | Only accounts of policyholders with a claim assigned to you. Filters: `?claim=8003` (404 if that claim isn't assigned to you) or `?policyholder=1003`. For the approve form. |
+| GET | `/api/claim-documents/`, `/api/claim-documents/{claim_id}/` | ❌ 403 | ✅ **assigned claims only** | Only documents of claims assigned to you; any other gets 404. |
 | GET | `/api/endusers/`, `/api/endusers/{id}/` | ❌ 403 | ✅ | |
 | GET | `/api/policyholders/`, `/api/policyholders/{id}/` | ❌ 403 | ✅ | |
 | GET | `/api/adjusters/`, `/api/adjusters/{id}/` | ❌ 403 | ✅ | |
@@ -432,7 +432,7 @@ Validation errors on request bodies list each bad field:
 | 403 | `{"detail": ...}` | Wrong role for this endpoint |
 | 403 | `policy_not_owned` | A member filing on a policy that isn't theirs |
 | 403 | `claim_not_assigned` | An adjuster approving/rejecting a claim assigned to another adjuster |
-| 404 | `{"detail": ...}` | No such record, or a claim outside your scope (another member's, or not assigned to you) |
+| 404 | `{"detail": ...}` | No such record, or a record outside your scope (another member's claim, or a claim, payout, document or bank account not tied to a claim assigned to you) |
 | 404 | `claim_not_found` | Approve/reject on a claim that doesn't exist |
 | 405 | `{"detail": ...}` | Method not allowed |
 | 409 | `claim_not_pending` | Approve/reject on a claim that isn't Pending |
