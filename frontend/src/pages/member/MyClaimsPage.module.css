@@ -1,0 +1,122 @@
+.page {
+  max-width: 1040px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* ---------- Header ---------- */
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.greeting {
+  color: var(--muted);
+  margin-bottom: var(--space-1);
+}
+
+/* ---------- Summary tiles ---------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+/* ---------- Claims panel ---------- */
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card-lg);
+  overflow: hidden;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.claimCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.claimId {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.claimSub {
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
+.amount {
+  font-weight: 500;
+}
+
+.footnote {
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--line-soft);
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
+/* Loading error, empty list, empty filter */
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-5);
+}
+
+.stateTitle {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-heading);
+  font-size: var(--text-h3);
+  color: var(--ink);
+}
+
+.stateBody {
+  color: var(--muted);
+  max-width: 46ch;
+  margin-bottom: var(--space-2);
+}
+
+/* ---------- Narrow ---------- */
+
+@media (max-width: 900px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tiles > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .tiles {
+    grid-template-columns: 1fr;
+  }
+
+  .panelHeader,
+  .state,
+  .footnote {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+}

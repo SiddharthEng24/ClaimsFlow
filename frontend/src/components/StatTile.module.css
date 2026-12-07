@@ -1,0 +1,31 @@
+.tile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.value {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-heading);
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.caption {
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
+.skeleton {
+  display: block;
+  width: 96px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--line-soft);
+}

@@ -5,6 +5,50 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-06 - Member "My claims" screen
+
+`/member/claims` is now the real screen, replacing the stub.
+
+- **Header:** a greeting with the member's first name ("Good evening,
+  Siddharth"), the "My claims" title, and a "File a claim" button linking to
+  `/member/claims/new`.
+- **Summary tiles,** worked out from the member's own `GET /api/claims/`:
+  - **Approved this year:** the submitted total of claims approved this year.
+  - **Claims filed:** the number filed this year.
+  - **Awaiting review:** the number of Pending claims, with their total.
+
+  "This year" is the submission date's year. Totals are added up exactly in
+  integer cents (`src/lib/money.ts`). Amounts are never turned into floats.
+- **Claims table:** Claim (the ID, then the policy name, plus "for <name>" if
+  the claimant isn't the member), Service date, Provider, Amount (right-aligned,
+  tabular numbers) and Status (a `StatusPill`). Provider and policy IDs are
+  mapped to names using `/api/providers/` and `/api/policies/`, falling back
+  to the ID if a list fails to load. Newest claims come first.
+- **Status filter:** All / Pending / Approved pills with counts, filtering the
+  loaded list in the browser. The filter is kept in the URL
+  (`?status=pending`), so it survives a reload.
+- **States:** placeholder rows and tiles while loading; an error message with
+  "Try again"; "No claims yet" with a link to file one; and an empty-filter
+  message with "Show all claims".
+- **Phone width:** the table scrolls sideways inside its card, the tiles stack,
+  and the sidebar sits on top.
+- **New reusable pieces:** `DataTable`, `StatTile`, `FilterPills`,
+  `Button`/`LinkButton`, the query hooks in `src/api/queries.ts`, and
+  `src/lib/money.ts` and `src/lib/dates.ts`.
+- **Verified:** build, type-check and lint are clean. A headless-Chrome run
+  passed 25 checks against the live API with the `siddharth` login. Loading,
+  error, empty and several-claims cases were simulated in the browser, so
+  the database was not changed.
+- **Differences from the spec (the API doesn't provide the data):**
+  - **Benefit:** a claim links to a policy, not a benefit, and policy 3001
+    has two benefits. The Claim column shows the policy name instead.
+  - **Reimbursed amount:** `/api/payouts/` returns 403 for members, so the
+    first tile shows the approved submitted total, labelled "Approved this
+    year", not "Reimbursed this year". Fixing this needs a backend change,
+    for example adding the reimbursed amount to members' claim responses.
+  - **Design reference:** `frontend/design-reference/2-member.png` isn't in the
+    repo, so the layout follows the spec and the tokens only.
+
 ## 2026-12-06 - Frontend skeleton (Vite + React + TypeScript)
 
 The React frontend now lives in `frontend/`. This stage builds the
