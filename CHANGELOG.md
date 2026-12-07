@@ -5,6 +5,38 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-06 - README rewritten as a full setup and user guide; SQL statements document
+
+Documentation only. No code or schema change.
+
+- **`README.md`** now takes someone from a fresh clone to a running app:
+  - **Setup:** the tools needed (Python 3.12, MySQL 8.0.16+, Node 20.19+ or
+    22.12+), API setup, the four database build steps (with PowerShell
+    versions), and starting the API and the web app.
+  - **Using the app:** the logins, a user guide for members and adjusters,
+    and a five-minute demo script that covers every feature.
+  - **Reference:** day-to-day commands, a troubleshooting table and the
+    project layout.
+  - **The existing API reference** is kept below the guide. Three fixes:
+    - Example URLs now use `localhost`.
+    - The note on bank accounts filtered by `?claim=` now says 404 instead
+      of `[]`, matching the scoping change below.
+    - "Known gaps" now says plainly that the four SQL views exist in
+      `schema.sql` but no endpoint uses them yet.
+- **New `docs/SQL_STATEMENTS.md`**, for the final report ("SQL statements
+  for each of the transactions implemented"):
+  - the changes since the GPR3 submission
+  - the full DDL, indexes, views, stored procedures and triggers
+  - the statements the API runs for each user action: role lookup, My claims,
+    filing (next ID, adjuster pick, `CALL sp_FileClaim`), the review queue
+    lookups, and approve and reject
+  - the database error codes and how each maps to an HTTP status
+  - the seed data
+
+  The DDL, procedures and seed data are copied verbatim from `schema.sql` and
+  `seed.sql`. The section 7 statements were captured from the running API and
+  each one was run against the database.
+
 ## 2026-12-06 - Payouts, claim documents and bank accounts are scoped to the adjuster's claims
 
 Follows the entry below. Those three adjuster-only endpoints were still open

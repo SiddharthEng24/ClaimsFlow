@@ -1,13 +1,356 @@
-# ClaimsFlow
+# Claimsflow
 
-CPSC 471 Group 12 (Siddharth Engineer, Brian Chhan, Tiffany Okura).
-An insurance reimbursement claims app: policyholders file claims, adjusters
-approve or reject them. This repo is the **backend**: a Django REST API on top of
-a MySQL database. The database (`schema.sql`) holds the business logic: stored
-procedures, triggers, views. The React frontend talks to this API.
+CPSC 471 (Database Management Systems), University of Calgary.
+Group 12: Siddharth Engineer, Brian Chhan, Tiffany Okura.
 
-- [Running the backend locally](#running-the-backend-locally)
-- [Dev logins](#dev-logins)
+Claimsflow is a mobile-friendly web app for insurance reimbursement claims.
+**Members** (policyholders) file claims and track them. **Adjusters** review
+the claims assigned to them, then approve them (which creates a payout) or
+reject them.
+
+The app has three parts:
+
+| Part | Technology | Where |
+|---|---|---|
+| Database | MySQL 8.0. Tables, constraints, views, stored procedures and triggers | `schema.sql`, `seed.sql` |
+| API | Django + Django REST Framework | `config/`, `claims/` |
+| Web app | React + TypeScript (Vite) | `frontend/` |
+
+**The database is the source of truth.** Django never creates or changes the
+insurance tables. Every claim write (file, approve, reject) is a stored
+procedure call. The full SQL, with what changed since GPR3, is in
+[`docs/SQL_STATEMENTS.md`](docs/SQL_STATEMENTS.md).
+
+**Contents**
+
+- [Quick start](#quick-start)
+  - [1. Install the tools](#1-install-the-tools)
+  - [2. Get the code](#2-get-the-code)
+  - [3. Set up the API](#3-set-up-the-api)
+  - [4. Build the database](#4-build-the-database)
+  - [5. Start the API](#5-start-the-api)
+  - [6. Start the web app](#6-start-the-web-app)
+- [Logins](#logins)
+- [User guide](#user-guide)
+- [Demo script](#demo-script)
+- [Day-to-day commands](#day-to-day-commands)
+- [Troubleshooting](#troubleshooting)
+- [Project layout](#project-layout)
+- [API reference](#api-reference)
+
+---
+
+## Quick start
+
+This takes about 15 minutes the first time. After that you only need
+[steps 5 and 6](#5-start-the-api).
+
+### 1. Install the tools
+
+| Tool | Version | Check with |
+|---|---|---|
+| Python | **3.12** | `py -3.12 --version` (Windows) or `python3.12 --version` |
+| MySQL Server | **8.0.16 or later** (8.0.x tested) | `mysql --version` |
+| Node.js | **20.19+ or 22.12+** | `node --version` |
+| Git | any | `git --version` |
+
+- **MySQL on Windows:** the MySQL Installer's "Server only" option is enough.
+  Remember the **root password** you set, because you'll need it in step 3.
+- **MySQL on macOS:** `brew install mysql`. Also run
+  `brew install mysql-client pkg-config`, which the Python MySQL driver needs.
+- **`mysql` not found?** It may not be on your PATH. On Windows the client is
+  usually at `C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe`. Use that
+  full path, in quotes, wherever this guide says `mysql`.
+
+### 2. Get the code
+
+```bash
+git clone https://github.com/SiddharthEng24/ClaimsFlow.git
+cd ClaimsFlow
+```
+
+All commands below run from this folder (the repo root) unless a step says
+`cd frontend`.
+
+### 3. Set up the API
+
+Create a Python virtual environment and install the dependencies:
+
+```bash
+# Windows (PowerShell or cmd)
+py -3.12 -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+
+# macOS / Linux
+python3.12 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+Your prompt now starts with `(venv)`. Activate the venv again in every new
+terminal you use for the API.
+
+Next, create a file named **`.env`** in the repo root. It's git-ignored, so
+your password never gets committed. Put one line in it:
+
+```ini
+DJANGO_DB_PASSWORD=your-mysql-root-password
+```
+
+### 4. Build the database
+
+Run these four steps **in this order**:
+
+```bash
+mysql -u root -p < schema.sql           # 1. create the database: tables, views, procedures, triggers
+python manage.py migrate                # 2. create Django's own login tables
+mysql -u root -p < seed.sql             # 3. load the sample data
+python manage.py create_test_users      # 4. create the two demo logins
+```
+
+| Step | What it does |
+|---|---|
+| 1. `schema.sql` | Drops and recreates `Group12_InsuranceDB`. **This deletes everything, logins included.** |
+| 2. `migrate` | Adds Django's tables for logins, sessions and tokens. It never touches the insurance tables. |
+| 3. `seed.sql` | Empties the insurance tables and loads the sample data. |
+| 4. `create_test_users` | Creates the `siddharth` and `amrita` logins and links them to the sample people. |
+
+**PowerShell doesn't support `<`.** Run the two mysql steps through `cmd`
+instead:
+
+```powershell
+cmd /c "mysql -u root -p < schema.sql"
+cmd /c "mysql -u root -p < seed.sql"
+```
+
+If `mysql` isn't on your PATH, use the full path:
+
+```powershell
+cmd /c """C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"" -u root -p < schema.sql"
+```
+
+**Check it worked:** `python manage.py check` should print
+`System check identified no issues`.
+
+### 5. Start the API
+
+```bash
+python manage.py runserver
+```
+
+The API is now at http://localhost:8000/api/. Leave this terminal open.
+
+### 6. Start the web app
+
+Open a **second terminal**:
+
+```bash
+cd frontend
+npm install                 # first time only (and after package.json changes)
+```
+
+Next, create **`frontend/.env`**. It holds just the API address:
+
+```bash
+cp .env.example .env        # macOS / Linux / Git Bash
+copy .env.example .env      # Windows cmd / PowerShell
+```
+
+Then start the app:
+
+```bash
+npm run dev
+```
+
+Open **http://localhost:5173** and log in with one of the [logins](#logins)
+below.
+
+> Use `localhost`, not `127.0.0.1`. The API only accepts requests from
+> `http://localhost:5173` (and `:3000`), and browsers treat the two names as
+> different sites. If Vite says port 5173 is taken and picks another port, stop
+> whatever is using 5173 instead, because the API won't accept the other port.
+
+---
+
+## Logins
+
+Created by `python manage.py create_test_users`. These are for development
+only: the passwords are public in this repo.
+
+| Username | Password | Role | Person | Their data |
+|---|---|---|---|---|
+| `siddharth` | `claimsflow-member-dev` | **Member** | Siddharth Engineer | PolicyHolder 1001, policy 3001 (Standard Health Plan), bank account 2001, claim 8001 |
+| `amrita` | `claimsflow-adjuster-dev` | **Adjuster** | Amrita Singh | Adjuster 5001. Assigned claims 8001 (Approved) and 8003 (Pending) |
+
+Roles aren't stored on the login. They come from the database: a login linked
+to a `PolicyHolder` is a member, and one linked to an `Adjuster` is an
+adjuster. The app opens the right screens for each role automatically.
+
+To pick your own passwords, set `CLAIMSFLOW_MEMBER_PASSWORD` and
+`CLAIMSFLOW_ADJUSTER_PASSWORD` in `.env` before running `create_test_users`.
+
+---
+
+## User guide
+
+The app works on a phone or a desktop. On a narrow screen the sidebar moves
+to the top and the panels stack.
+
+### Members
+
+**My claims** (`/member/claims`) is the home screen.
+
+- **Three summary tiles:** Reimbursed this year, Claims filed, and Awaiting
+  review.
+- **A table of your claims:** claim number and policy, service date,
+  provider, amount, and status (Pending, Approved or Rejected).
+- **Filter pills** (All, Pending, Approved) narrow the table.
+
+**File a claim** is the button at the top right.
+
+1. **Policy:** chosen for you if you have only one.
+2. **Service provider:** pick from the list. It must be one your policy
+   covers. If it isn't, the form says so under the field.
+3. **Date of service:** can't be in the future.
+4. **Amount claimed:** the total on your receipt.
+5. **Claimant name:** filled in with your name. Change it if the service was
+   for a dependant.
+6. **Receipt reference** (optional): the receipt or invoice number.
+
+Press **Submit claim**. You return to My claims with a "Claim #N submitted"
+banner, and the new claim is listed as Pending.
+
+You never choose an adjuster. The system assigns the claim to whichever
+adjuster has the fewest pending claims.
+
+### Adjusters
+
+**Review queue** (`/adjuster/queue`) is the home screen.
+
+- **Header:** your pending count, plus filter pills: **Pending** (the
+  default), **Approved** and **All assigned**.
+- **Left:** your assigned claims, showing number, claimant, amount and date.
+  Click one to open it.
+- **Right:** the selected claim. You see the claimant, provider, policy,
+  submitted amount, service date and receipt reference, then the decision
+  form:
+  - **Coverage (%):** pre-filled from the policy's benefit. The policy's
+    benefits are listed under the field.
+  - **Reimburse ($):** calculated from the coverage. You can change it, but it
+    can't be more than the amount submitted.
+  - **Pay to:** the claimant's bank account.
+- **Approve $X** creates the payout and marks the claim Approved.
+- **Reject** asks you to confirm first, then marks the claim Rejected.
+
+After either action, a confirmation appears and the next claim opens. If the
+claim was already handled elsewhere, an inline message explains it and the
+queue refreshes.
+
+Approved claims show their payout (amount, coverage, account, date) instead
+of the form. You only ever see the claims assigned to you.
+
+---
+
+## Demo script
+
+A five-minute walk-through that shows every feature, starting from fresh sample
+data:
+
+1. **Reset the data:** run `mysql -u root -p < seed.sql`.
+2. **Log in as `siddharth`.** My claims shows claim 8001: Approved, $240.00
+   reimbursed. The "Reimbursed this year" tile reads $240.00.
+3. **Show a rule the database enforces:**
+   - Click **File a claim**. Choose policy *Standard Health Plan* and provider
+     *ClearView Optometry*, with any past date and amount.
+   - Submit. The form shows that the provider isn't covered by the policy.
+     That check comes from the `sp_FileClaim` stored procedure.
+4. **File a real claim:** change the provider to *Calgary General Hospital*
+   and submit. Claim #8004 appears as Pending.
+5. **Log out, then log in as `amrita`.**
+   - The queue shows claim 8003 (Tiffany Okura, $90.00), with coverage 90%,
+     reimbursement $81.00 and account 2003 already filled in.
+   - Claim 8004 isn't in amrita's queue. It went to adjuster 5002, who had
+     fewer pending claims.
+6. **Approve 8003.** The confirmation appears, and the queue shows "No pending
+   claims". Switch to **Approved** to see the new payout.
+7. **Show rejecting:** reset the data (step 1) and click **Reject** on 8003.
+   Then confirm.
+8. **Show phone layout:** narrow the browser window, or use your browser's
+   device toolbar (F12, then the phone icon).
+
+Reset the data again afterwards (step 1).
+
+---
+
+## Day-to-day commands
+
+| Task | Command |
+|---|---|
+| Start the API | `venv\Scripts\activate` (or `source venv/bin/activate`), then `python manage.py runserver` |
+| Start the web app | `cd frontend`, then `npm run dev` |
+| Reset the sample data (keeps logins) | `mysql -u root -p < seed.sql` |
+| Rebuild everything after `schema.sql` changes | The four steps in [Build the database](#4-build-the-database) |
+| Check the frontend compiles | `cd frontend`, then `npm run build` |
+| Lint the frontend | `cd frontend`, then `npm run lint` |
+| Browse the API in a browser | http://localhost:8000/api/. Log in at `/api-auth/login/` |
+
+**After `git pull`:** check `CHANGELOG.md`.
+
+- If an entry mentions `schema.sql`, rebuild the database.
+- If `requirements.txt` or `frontend/package.json` changed, re-run
+  `pip install -r requirements.txt` or `npm install`.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Access denied for user 'root'@'localhost'` | The password in `.env` (`DJANGO_DB_PASSWORD`) doesn't match your MySQL root password. |
+| `Unknown database 'Group12_InsuranceDB'` | Run step 1 of [Build the database](#4-build-the-database). |
+| `pip install` fails building `mysqlclient` | Use Python **3.12**, which has a ready-made Windows build. On macOS, install `mysql-client` and `pkg-config` first (see step 1). |
+| `Table '...' doesn't exist` on **Linux** | Linux MySQL is case-sensitive about table names and the models use lowercase names. Set `lower_case_table_names=1` before the server is first initialised, or tell Siddharth. |
+| Login fails with "Unable to log in" | Run `python manage.py create_test_users`. Rebuilding from `schema.sql` deletes all logins. |
+| Login works but shows "No access" | The login isn't linked to a member or adjuster. Run `python manage.py create_test_users` again. |
+| The web app shows "Failed to fetch" or a network error | The API isn't running (step 5). Or you opened `127.0.0.1` instead of `localhost`. Or `frontend/.env` is missing. |
+| Vite started on a port other than 5173 | Something else is using 5173. Stop it and restart `npm run dev`. |
+| "Claim #8003 is no longer pending" | It was already approved or rejected. Reset with `seed.sql`. |
+| `npm run dev` errors about the Node version | Install Node 20.19+ or 22.12+. |
+
+---
+
+## Project layout
+
+```
+schema.sql              database: tables, constraints, indexes, views, procedures, triggers
+seed.sql                sample data (re-runnable; resets the insurance tables)
+docs/SQL_STATEMENTS.md  every SQL statement, plus the revisions since GPR3
+CHANGELOG.md            dated record of every change and why
+config/                 Django settings and URLs
+claims/
+  models.py             unmanaged models mirroring schema.sql (Django never alters tables)
+  procedures.py         stored-procedure calls and MySQL-error -> HTTP mapping
+  views.py              API endpoints and per-role scoping
+  serializers.py        JSON shapes
+  permissions.py        member / adjuster roles, read from the database
+  management/commands/create_test_users.py
+frontend/
+  src/api/              typed fetch client, endpoints, TanStack Query hooks
+  src/auth/             login state (token + current user)
+  src/components/       app shell, buttons, form fields, status pills, tables
+  src/pages/member/     My claims, File a claim
+  src/pages/adjuster/   Review queue
+  src/styles/tokens.css design tokens (colours, type, spacing)
+```
+
+---
+
+# API reference
+
+The rest of this file is for anyone calling the API directly (the web app
+already does all of this). All paths start with `http://localhost:8000`.
+
 - [Authentication (token flow)](#authentication-token-flow)
 - [Who am I: `/api/me/`](#who-am-i-apime)
 - [Endpoints](#endpoints)
@@ -17,80 +360,6 @@ procedures, triggers, views. The React frontend talks to this API.
 - [Next-ID helper](#next-id-helper)
 - [Errors](#errors)
 - [Known gaps](#known-gaps)
-
----
-
-## Running the backend locally
-
-**You need:** Python 3.12 and MySQL 8.0 (8.0.16 or later).
-
-```bash
-# 1. Virtual environment + dependencies
-py -3.12 -m venv venv              # Windows (python3.12 -m venv venv on macOS/Linux)
-venv\Scripts\activate              # Windows (source venv/bin/activate on macOS/Linux)
-pip install -r requirements.txt
-```
-
-macOS: `mysqlclient` needs the MySQL client libraries first:
-`brew install mysql-client pkg-config`.
-
-```bash
-# 2. Secrets: create a file named .env in the project root (it is git-ignored)
-DJANGO_DB_PASSWORD=<your local MySQL root password>
-```
-
-### Build (or rebuild) the database
-
-Run these four steps **in this order**. Use them on first setup, and again
-whenever `schema.sql` changes (check `CHANGELOG.md` after pulling):
-
-| # | Command | What it does |
-|---|---|---|
-| 1 | `mysql -u root -p < schema.sql` | Drops and recreates `Group12_InsuranceDB`: tables, views, procedures, triggers. **Wipes everything, including logins.** |
-| 2 | `python manage.py migrate` | Creates Django's own login/session/token tables. Does not touch the insurance tables. |
-| 3 | `mysql -u root -p < seed.sql` | Loads the sample data. |
-| 4 | `python manage.py create_test_users` | Creates the two dev logins below. |
-
-In **PowerShell**, `<` doesn't work. Wrap the mysql steps:
-`cmd /c "mysql -u root -p < schema.sql"`.
-Use the full path to `mysql.exe` if it isn't on your PATH, e.g.
-`"C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"`.
-
-**To reset just the data** (e.g. after a demo approved claim 8003), run step 3
-on its own. It empties and reloads the insurance tables and keeps logins and
-tokens.
-
-### Start the server
-
-```bash
-python manage.py runserver          # http://127.0.0.1:8000/api/
-```
-
-Opening `http://127.0.0.1:8000/api/` in a browser gives DRF's clickable API.
-Log in at `/api-auth/login/` with a dev login to browse it.
-
-> **Linux MySQL:** the models use lowercase table names (`claim`, `enduser`)
-> because MySQL on Windows stores them lowercase. Windows and macOS MySQL
-> match table names case-insensitively by default, so this works there. Linux
-> MySQL is case-sensitive by default (`lower_case_table_names=0`), so tables
-> named `Claim` won't match `claim`. Tell Siddharth if you hit
-> "Table ... doesn't exist".
-
----
-
-## Dev logins
-
-Created by `python manage.py create_test_users`. **Development only**: these
-passwords are public in this repo.
-
-| Username | Password | Role | Who | IDs |
-|---|---|---|---|---|
-| `siddharth` | `claimsflow-member-dev` | **member** | Siddharth Engineer | PolicyHolder `1001`, policy `3001`, bank account `2001` |
-| `amrita` | `claimsflow-adjuster-dev` | **adjuster** | Amrita Singh | Adjuster `5001` |
-
-Roles aren't stored on the login. They come from the database: a user linked
-to a PolicyHolder is a **member**, and one linked to an Adjuster is an **adjuster**.
-After login, call [`/api/me/`](#who-am-i-apime) to find out which one.
 
 ---
 
@@ -121,14 +390,14 @@ Authorization: Token fd64b9994762218db8c32baf8356b8888c7c76ef
 The word is `Token`, not `Bearer`.
 
 ```js
-const res = await fetch("http://127.0.0.1:8000/api/auth/token/", {
+const res = await fetch("http://localhost:8000/api/auth/token/", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ username, password }),
 });
 const { token } = await res.json();
 
-const claims = await fetch("http://127.0.0.1:8000/api/claims/", {
+const claims = await fetch("http://localhost:8000/api/claims/", {
   headers: { Authorization: `Token ${token}` },
 }).then(r => r.json());
 ```
@@ -172,7 +441,7 @@ Authorization: Token <any token>
 
 ## Endpoints
 
-All paths start with `http://127.0.0.1:8000`. "Read" means GET list
+All paths start with `http://localhost:8000`. "Read" means GET list
 (`/api/x/`) and GET one (`/api/x/{id}/`).
 
 | Method | Path | member | adjuster | Notes |
@@ -268,8 +537,10 @@ still can't use `/api/payouts/` (403).
   approve form needs.
 - `?policyholder=1003`: that policyholder's accounts.
 - Both return a **list**. A policyholder can have more than one account, so
-  let the adjuster pick if there are several. An unknown claim or policyholder
-  gives `[]`. A non-numeric filter returns 400.
+  let the adjuster pick if there are several.
+- `?claim=` for a claim that isn't assigned to you, or doesn't exist, returns
+  **404**. A policyholder with no claims in your queue gives `[]`. A
+  non-numeric filter returns 400.
 
 **Claim document** (`/api/claim-documents/`, one per claim, looked up by claim ID)
 ```json
@@ -444,9 +715,16 @@ Validation errors on request bodies list each bad field:
 
 ## Known gaps
 
-These aren't built yet. Ask Siddharth if you need them sooner.
+These aren't built yet:
 
-- **No document upload yet.** Filing stores a `receipt` reference string only.
-- **No pagination or filtering** on lists.
+- **No document upload.** Filing stores a `receipt` reference string only, so
+  the review screen shows the reference, not a file.
+- **No reporting endpoints.** `schema.sql` defines four views
+  (`vw_ClaimSummary`, `vw_MemberReimbursementTotals`, `vw_ClaimsByStatus`,
+  `vw_AdjusterWorkload`), but no endpoint or screen uses them yet. You can
+  query them directly in MySQL, e.g. `SELECT * FROM vw_AdjusterWorkload;`.
+- **No pagination** on lists.
+- **Claim status `Closed`** is allowed by the schema, but nothing in the app
+  sets it.
 
 See `CHANGELOG.md` for the full history and the reasons behind each change.
