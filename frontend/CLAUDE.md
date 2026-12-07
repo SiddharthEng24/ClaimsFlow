@@ -54,7 +54,7 @@ Layout:
 
 ## API contract
 Base URL comes from the VITE_API_URL env var (e.g. http://localhost:8000).
-The backend README/API.md at the repo root is the SOURCE OF TRUTH for exact
+The backend API reference (docs/API.md at the repo root) is the SOURCE OF TRUTH for exact
 paths, request bodies, and error codes. Read it before building API calls;
 the summary below is a guide, not a substitute.
 
