@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePolicies, useProviders, useClaims } from '../../api/queries'
 import type { Claim } from '../../api/types'
 import { useAuth } from '../../auth/useAuth'
@@ -37,6 +37,19 @@ export function MyClaimsPage() {
   const filter = parseFilter(searchParams.get('status'))
   const setFilter = (next: StatusFilter) =>
     setSearchParams(next === 'all' ? {} : { status: next }, { replace: true })
+
+  // "Claim #8004 submitted" after filing. Taken from the navigation state once,
+  // then cleared from history so a reload doesn't show it again.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [filedClaimId, setFiledClaimId] = useState<number | null>(
+    () => (location.state as { filedClaimId?: number } | null)?.filedClaimId ?? null,
+  )
+  useEffect(() => {
+    if ((location.state as { filedClaimId?: number } | null)?.filedClaimId) {
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null })
+    }
+  }, [location, navigate])
 
   const firstName = user?.fullname?.split(' ')[0] ?? user?.username ?? ''
   // Read the clock once per visit, not on every render.
@@ -142,6 +155,22 @@ export function MyClaimsPage() {
           <span aria-hidden="true">+</span> File a claim
         </LinkButton>
       </header>
+
+      {filedClaimId !== null && (
+        <div className={styles.banner} role="status">
+          <p>
+            <strong>Claim #{filedClaimId} submitted.</strong> It’s pending review by an adjuster.
+          </p>
+          <button
+            type="button"
+            className={styles.bannerClose}
+            aria-label="Dismiss"
+            onClick={() => setFiledClaimId(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <section className={styles.tiles} aria-label="Summary">
         <StatTile

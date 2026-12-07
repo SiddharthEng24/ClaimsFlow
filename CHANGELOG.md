@@ -5,6 +5,62 @@ Format: date, what changed, why, and how to revert if you disagree.
 
 ---
 
+## 2026-12-06 - Member "File a claim" screen
+
+`/member/claims/new` is now a real form, replacing the stub. It's frontend
+only; it relies on the adjuster auto-assignment entry below.
+
+- **Fields:** exactly six, each matching a backend field.
+  - **Policy:** only the member's own policies (`/api/policies/` filtered to
+    `policyholder == certificateid`). It's chosen automatically when the
+    member has just one.
+  - **Service provider:** all providers. There's no providers-for-policy
+    endpoint, so a bad pairing comes back from `sp_FileClaim` and is shown
+    inline.
+  - **Date of service:** can't be in the future.
+  - **Amount claimed:** a `$` input. The value stays a string and is
+    normalised to two decimals in integer cents.
+  - **Claimant name:** pre-filled from `/api/me/`, and editable for a
+    dependant.
+  - **Receipt reference:** optional.
+
+  There's no benefit type, notes or adjuster field.
+- **Submitting:** the form calls `GET /api/next-ids/` for `claim_id`, then
+  `POST /api/claims/file/`. If that returns 409 `duplicate_key`, it fetches a
+  new ID and retries **once**. On success, the claims list is refreshed and
+  the app goes to `/member/claims`, which shows a "Claim #N submitted"
+  banner. The banner doesn't come back after a reload.
+- **Errors are shown inline,** and the form keeps working after each one:
+  - 403 `policy_not_owned` appears on the Policy field.
+  - 400 `provider_not_serving_policy` appears on the Provider field, naming
+    both the provider and the policy.
+  - 400 `check_constraint_violated` from `chk_claim_total` appears on the
+    Amount field as "The amount can't be negative".
+  - Request-validation errors (`{field: [msgs]}`) go to the matching field.
+  - A second 409, `invalid_reference`, and anything else show as a message
+    above the buttons.
+- **Client-side checks:** only required fields, the amount format, the date,
+  and lengths. A leading minus is allowed on purpose, so that negative amounts
+  are rejected by the database CHECK constraint, which is the single source
+  of truth.
+- **New reusable pieces:** `components/form/Field` (label, control, hint and
+  inline error, with the right `aria-*` attributes), `Input`, `Select` and
+  `MoneyInput`.
+- **Phone width:** the two-column grid becomes one column, and the buttons
+  fill the width.
+- **Verified:** build, type-check and lint are clean. A headless-Chrome run as
+  `siddharth` passed 21 checks against the live API:
+  - **Real errors:** provider 6003 on policy 3001 was rejected, and a
+    negative amount was rejected by the CHECK constraint. Neither wrote
+    anything.
+  - **Real filing:** claim 8004 went in as Pending, auto-assigned to
+    adjuster 5002, with receipt RCPT-9004. Its first POST was a simulated
+    409, so this also tested the retry.
+  - **Simulated in the browser:** `policy_not_owned`, which the form can't
+    produce because it only lists the member's policies, and a 409 on both
+    attempts.
+  - The database was reset with `seed.sql` afterwards.
+
 ## 2026-12-06 - The API assigns the adjuster when a claim is filed
 
 Members no longer send `adjuster` when filing, and can't choose one. API and

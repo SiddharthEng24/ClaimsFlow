@@ -20,6 +20,36 @@
   margin-bottom: var(--space-1);
 }
 
+/* ---------- "Claim submitted" banner ---------- */
+
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: var(--radius-card);
+  padding: var(--space-3) var(--space-4);
+}
+
+.bannerClose {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bannerClose:hover {
+  background: rgba(15, 91, 87, 0.08);
+}
+
 /* ---------- Summary tiles ---------- */
 
 .tiles {
