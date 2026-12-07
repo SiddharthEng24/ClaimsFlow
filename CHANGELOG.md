@@ -456,6 +456,7 @@ are in `git log`.
 
 | Date | Change |
 |---|---|
+| 2026-12-07 | `README.md` gets a short "How the backend works" section, as the TA asked: what each backend file is for, and how each app action reaches the database. |
 | 2026-12-06 | `README.md` rewritten as a full setup guide, user guide and demo script. New `docs/SQL_STATEMENTS.md` for the final report. |
 | 2026-12-06 | Adjuster **Review queue** screen: list of assigned claims; a review panel; approve with pre-filled coverage, amount and account; reject with a confirmation. |
 | 2026-12-06 | Member **File a claim** screen: six fields, with the database's error messages shown on the right field. |
